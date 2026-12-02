@@ -555,6 +555,19 @@ export const updateOrgSettings = async (req: Request, res: Response) => {
       return res.status(400).json({ error: discountLimitError });
     }
 
+    // A TIN change resets the VSDC device (CIS §7.2); only PUT /organizations/:id does that reset.
+    const patchTin = patch.ebmConfig?.tin;
+    if (patchTin !== undefined) {
+      const current = await prisma.organization.findUnique({ where: { id: organizationId }, select: { TIN: true } });
+      const currentTin = current?.TIN?.trim() || "";
+      if (currentTin && String(patchTin).trim() !== currentTin) {
+        return res.status(409).json({
+          error: "The TIN can only be changed from the RRA / VSDC configuration on the EBM page, which resets the VSDC device.",
+          code: "TIN_CHANGE_NOT_ALLOWED_HERE",
+        });
+      }
+    }
+
     const settings = await upsertOrganizationSettings(organizationId, patch);
 
     await auditLogger.system(req, {

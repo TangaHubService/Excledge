@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
     Building2,
@@ -138,10 +139,6 @@ export function OrganizationConfig() {
     const [loading, setLoading] = useState(true);
     const [isSavingOrg, setIsSavingOrg] = useState(false);
     const [vatSwitchConfirmOpen, setVatSwitchConfirmOpen] = useState(false);
-    // Seller TIN as last saved: changing it resets the VSDC device, so the backend needs confirmTinReset.
-    const [savedTin, setSavedTin] = useState('');
-    const [tinChangeConfirmOpen, setTinChangeConfirmOpen] = useState(false);
-    const [tinResetConfirmed, setTinResetConfirmed] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [previewAvatar, setPreviewAvatar] = useState<string | null>(null);
     const [settings, setSettings] = useState<IOrganizationSettings | null>(null);
@@ -180,7 +177,6 @@ export function OrganizationConfig() {
                 if (orgResponse?.organization) {
                     setOrganization(orgResponse.organization);
                     setSavedVatRegistered(orgResponse.organization?.vatRegistered);
-                    setSavedTin((orgResponse.organization?.TIN ?? '').trim());
                 }
                 setBranches(branchesResponse || []);
                 if (settingsResponse?.settings) {
@@ -206,55 +202,24 @@ export function OrganizationConfig() {
             return;
         }
 
-        const nextTin = (organization.TIN ?? '').trim();
-        if (savedTin && nextTin !== savedTin) {
-            setTinChangeConfirmOpen(true);
-            return;
-        }
-
-        await continueOrgSave(false);
-    };
-
-    // Runs after the TIN confirmation (if any): the VAT-switch confirmation, then the save.
-    const continueOrgSave = async (confirmTinReset: boolean) => {
-        if (!organization) return;
-        setTinResetConfirmed(confirmTinReset);
         if (savedVatRegistered === false && organization.vatRegistered === true) {
             setVatSwitchConfirmOpen(true);
             return;
         }
-        await saveOrganization(confirmTinReset);
+
+        await saveOrganization();
     };
 
-    const saveOrganization = async (confirmTinReset = tinResetConfirmed) => {
+    const saveOrganization = async () => {
         if (!organization) return;
         setIsSavingOrg(true);
         try {
-            const nextTin = (organization.TIN ?? '').trim();
-            const tinChanged = !!savedTin && nextTin !== savedTin;
-            const response = await apiClient.updateOrganization(
-                confirmTinReset ? { ...organization, confirmTinReset: true } : organization,
-            );
+            const response = await apiClient.updateOrganization(organization);
             setSavedVatRegistered(organization.vatRegistered);
-            setSavedTin(nextTin);
-            setTinResetConfirmed(false);
             updateGlobalOrg(organization as any);
-            if (tinChanged) {
-                toast.success('Seller TIN changed. Re-initialize the VSDC device on the EBM page before making sales.');
-            } else {
-                toast.success(response.message || t('companySettings.updateSuccess'));
-            }
+            toast.success(response.message || t('companySettings.updateSuccess'));
         } catch (error: any) {
-            const code = error?.response?.data?.code;
-            if (code === 'TIN_RESET_CONFIRMATION_REQUIRED') {
-                setTinChangeConfirmOpen(true);
-            } else if (code === 'TIN_RESET_BLOCKED_UNSENT') {
-                toast.error(error?.response?.data?.error || 'Documents are still waiting for RRA under the current TIN. Resolve them in the EBM queue first.');
-            } else if (mrcErrorMessage(error)) {
-                toast.error(mrcErrorMessage(error));
-            } else {
-                toastError(error, t('companySettings.updateError'));
-            }
+            mrcErrorMessage(error) ? toast.error(mrcErrorMessage(error)) : toastError(error, t('companySettings.updateError'));
         } finally {
             setIsSavingOrg(false);
         }
@@ -512,10 +477,15 @@ export function OrganizationConfig() {
                                         </Label>
                                         <Input
                                             value={organization?.TIN || ''}
-                                            onChange={(e) => setOrganization(prev => prev ? { ...prev, TIN: e.target.value } : null)}
-                                            disabled={!isAuthorized || isSavingOrg}
+                                            readOnly
+                                            disabled
+                                            placeholder="Not set"
                                             className="rounded-xl"
                                         />
+                                        <p className="text-xs text-muted-foreground">
+                                            The TIN is part of the RRA / VSDC configuration. Set or change it on the{' '}
+                                            <Link to="/dashboard/ebm-outbox" className="text-primary underline">EBM page</Link>.
+                                        </p>
                                     </div>
 
                                     <div className="space-y-2 md:col-span-2">
@@ -1181,38 +1151,7 @@ export function OrganizationConfig() {
                 </DrawerContent>
             </Drawer>
 
-            <AlertDialog open={tinChangeConfirmOpen} onOpenChange={setTinChangeConfirmOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Change the seller TIN?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            The TIN changes from <strong>{savedTin}</strong> to <strong>{(organization?.TIN ?? '').trim() || '(empty)'}</strong>.
-                            This resets the RRA VSDC device: it must be re-initialized under the new TIN before any sale,
-                            receipt numbering restarts, and stock movements not yet reported to RRA are dropped.
-                            It is refused while sales, refunds, voids or purchases are still waiting for RRA.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => {
-                                setTinChangeConfirmOpen(false);
-                                void continueOrgSave(true);
-                            }}
-                        >
-                            Change TIN and reset device
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-
-            <AlertDialog
-                open={vatSwitchConfirmOpen}
-                onOpenChange={(open) => {
-                    setVatSwitchConfirmOpen(open);
-                    if (!open) setTinResetConfirmed(false);
-                }}
-            >
+            <AlertDialog open={vatSwitchConfirmOpen} onOpenChange={setVatSwitchConfirmOpen}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Register for VAT?</AlertDialogTitle>
@@ -1225,9 +1164,8 @@ export function OrganizationConfig() {
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
-                                const confirmTin = tinResetConfirmed;
                                 setVatSwitchConfirmOpen(false);
-                                void saveOrganization(confirmTin);
+                                void saveOrganization();
                             }}
                         >
                             Register for VAT

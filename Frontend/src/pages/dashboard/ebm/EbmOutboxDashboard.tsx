@@ -57,6 +57,9 @@ function EbmCredentialsCard() {
   const [branches, setBranches] = useState<BranchWithMain[]>([]);
   const [mainBranch, setMainBranch] = useState<BranchWithMain | undefined>(undefined);
   const [orgTin, setOrgTin] = useState('');
+  // TIN as last saved: changing it resets the VSDC device, so the backend needs confirmTinReset.
+  const [savedTin, setSavedTin] = useState('');
+  const [tinConfirmOpen, setTinConfirmOpen] = useState(false);
   const [form, setForm] = useState<EbmCredForm>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -92,7 +95,9 @@ function EbmCredentialsCard() {
       try {
         const res = await apiClient.getOrganization(orgId);
         const org = res?.organization ?? res?.data?.organization ?? res?.data ?? res;
-        setOrgTin(org?.TIN ?? org?.tin ?? '');
+        const tin = (org?.TIN ?? org?.tin ?? '').trim();
+        setOrgTin(tin);
+        setSavedTin(tin);
       } catch (e) {
         console.error('Failed to load organization for EBM config', e);
       }
@@ -105,7 +110,7 @@ function EbmCredentialsCard() {
   const set = (key: keyof EbmCredForm, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const handleSave = async () => {
+  const handleSave = async (confirmTinReset = false) => {
     setSavedMsg(null);
     setErrorMsg(null);
     const mrc = (form.mrcNo ?? '').trim();
@@ -117,17 +122,36 @@ function EbmCredentialsCard() {
       setErrorMsg('Create a branch first — the main branch holds the RRA/VSDC configuration.');
       return;
     }
+    const nextTin = orgTin.trim();
+    const tinChanged = nextTin !== savedTin;
+    if (tinChanged && !/^\d{9}$/.test(nextTin)) {
+      setErrorMsg('The TIN must be exactly 9 digits.');
+      return;
+    }
+    if (tinChanged && savedTin && !confirmTinReset) {
+      setTinConfirmOpen(true);
+      return;
+    }
     setSaving(true);
     try {
-      if (orgTin.trim()) await apiClient.updateOrganization({ TIN: orgTin.trim() });
+      if (tinChanged) {
+        await apiClient.updateOrganization(
+          savedTin ? { TIN: nextTin, confirmTinReset: true } : { TIN: nextTin },
+        );
+      }
       await apiClient.updateBranch(mainBranch.id, {
         bhfId: (form.bhfId ?? '').trim(),
-        ebmDeviceId: (form.ebmDeviceId ?? '').trim(),
+        // The TIN reset clears the device id; don't write the old one back. Initialization sets the new one.
+        ebmDeviceId: tinChanged && savedTin ? '' : (form.ebmDeviceId ?? '').trim(),
         ebmSerialNo: (form.ebmSerialNo ?? '').trim(),
         mrcNo: (form.mrcNo ?? '').trim().toUpperCase(),
         vsdcUrl: (form.vsdcUrl ?? '').trim(),
       });
-      setSavedMsg('RRA / VSDC configuration saved. Every branch uses it.');
+      setSavedMsg(
+        tinChanged && savedTin
+          ? 'TIN changed and the VSDC device was reset. Click "Initialize with RRA" before making sales.'
+          : 'RRA / VSDC configuration saved. Every branch uses it.',
+      );
       await load();
     } catch (e: any) {
       setErrorMsg(
@@ -292,7 +316,7 @@ function EbmCredentialsCard() {
             {initializing ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
             Initialize with RRA
           </Button>
-          <Button onClick={handleSave} disabled={saving || loading || !mainBranch}>
+          <Button onClick={() => handleSave()} disabled={saving || loading || !mainBranch}>
             {saving ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
@@ -302,6 +326,18 @@ function EbmCredentialsCard() {
           </Button>
         </div>
       </CardContent>
+      <ConfirmDialog
+        open={tinConfirmOpen}
+        onClose={() => setTinConfirmOpen(false)}
+        onConfirm={() => {
+          setTinConfirmOpen(false);
+          void handleSave(true);
+        }}
+        variant="warning"
+        title="Change the seller TIN?"
+        message={`The TIN changes from ${savedTin} to ${orgTin.trim()}. This resets the RRA VSDC device: it must be initialized again under the new TIN before any sale, receipt numbering restarts, and stock movements not yet reported to RRA are dropped. It is refused while sales, refunds, voids or purchases are still waiting for RRA.`}
+        confirmText="Change TIN and reset device"
+      />
     </Card>
   );
 }
