@@ -65,6 +65,7 @@ function EbmCredentialsCard() {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mrcNotice, setMrcNotice] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(false);
   const [initInfo, setInitInfo] = useState<any>(null);
 
@@ -117,6 +118,7 @@ function EbmCredentialsCard() {
   const handleSave = async (confirmTinReset = false) => {
     setSavedMsg(null);
     setErrorMsg(null);
+    setMrcNotice(null);
     const mrc = (form.mrcNo ?? '').trim();
     if (mrc && !/^[A-Za-z0-9]{11}$/.test(mrc)) {
       setErrorMsg(`MRC must be exactly 11 letters or digits (you entered ${mrc.length}).`);
@@ -154,7 +156,7 @@ function EbmCredentialsCard() {
       setSavedMsg(
         tinChanged && savedTin
           ? 'TIN changed and the VSDC device was reset. Click "Initialize with RRA" before making sales.'
-          : 'RRA / VSDC configuration saved. The same MRC is now used by every branch and printed on every receipt.',
+          : 'RRA / VSDC configuration saved. This MRC is used by every branch, in settings, and on every receipt — even if it differs from the value VSDC reports.',
       );
       await load();
     } catch (e: any) {
@@ -176,6 +178,7 @@ function EbmCredentialsCard() {
     setInitializing(true);
     setInitInfo(null);
     setErrorMsg(null);
+    setMrcNotice(null);
     try {
       const res = await apiClient.initializeEbmDevice(
         mainBranch ? { branchId: mainBranch.id } : {},
@@ -183,7 +186,7 @@ function EbmCredentialsCard() {
       const info = (res as any)?.data ?? res;
       setInitInfo(info);
       setSavedMsg(`Device verified with RRA — SDC ${info?.sdcId ?? '?'} / MRC ${info?.mrcNo ?? '?'}.`);
-      if (info?.mrcWarning) setErrorMsg(info.mrcWarning);
+      if (info?.mrcWarning) setMrcNotice(info.mrcWarning);
       await load();
     } catch (e: any) {
       setErrorMsg(e?.message || e?.response?.data?.error || 'Device initialization failed.');
@@ -270,8 +273,8 @@ function EbmCredentialsCard() {
             />
             <p className="text-xs text-muted-foreground">
               Set once for the whole organization and printed on every receipt from every branch.
-              Exactly 11 characters ({(form.mrcNo ?? '').trim().length}/11): BBBCCNNNNNN — 3 developer + 2
-              certificate characters, then a 6-digit serial.
+              Exactly 11 letters or digits ({(form.mrcNo ?? '').trim().length}/11). RRA's layout is
+              BBBCCNNNNNN, but any 11-character value can be saved here.
             </p>
           </div>
 
@@ -306,6 +309,11 @@ function EbmCredentialsCard() {
         {savedMsg && (
           <p className="text-xs text-success font-medium flex items-center gap-1">
             <CheckCircle className="h-3 w-3" /> {savedMsg}
+          </p>
+        )}
+        {mrcNotice && (
+          <p className="text-xs text-warning font-medium flex items-center gap-1">
+            <AlertTriangle className="h-3 w-3" /> {mrcNotice}
           </p>
         )}
 

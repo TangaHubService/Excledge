@@ -11,7 +11,7 @@ export const MRC_LENGTH = 11;
 const MRC_LENGTH_PATTERN = /^[A-Z0-9]{11}$/;
 
 export const MRC_FORMAT_ERROR =
-  'Invalid MRC number format. Must be exactly 11 characters: BBBCCNNNNNN (3 developer + 2 certificate + 6 serial digits).';
+  'Invalid MRC number. Must be exactly 11 letters or digits.';
 export const MRC_FORMAT_ERROR_CODE = 'INVALID_MRC_FORMAT';
 
 export class MrcFormatError extends Error {
@@ -35,6 +35,12 @@ export type MrcCheckResult =
 export interface MrcCheckOptions {
   /** Defaults to `isMrcValidationRelaxed()`. */
   relaxed?: boolean;
+  /**
+   * Accept any 11-character alphanumeric MRC, even when it does not follow the RRA
+   * BBBCCNNNNNN layout. Used by the one configuration screen so an operator can keep a custom
+   * value that differs from the MRC VSDC reports for the device.
+   */
+  allowCustom?: boolean;
   /** Values already stored (e.g. written by VSDC init). */
   current?: Array<string | null | undefined>;
 }
@@ -58,6 +64,7 @@ export function checkMrc(value: unknown, opts: MrcCheckOptions = {}): MrcCheckRe
   }
   const relaxed = opts.relaxed ?? isMrcValidationRelaxed();
   const unchanged = (opts.current ?? []).some((c) => c != null && c.trim().toUpperCase() === normalized);
+  if (opts.allowCustom) return { ok: true, value: normalized };
   if (!relaxed && !unchanged && !MRC_PATTERN.test(normalized)) {
     return { ok: false, error: MRC_FORMAT_ERROR, code: MRC_FORMAT_ERROR_CODE };
   }

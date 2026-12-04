@@ -147,7 +147,7 @@ export const updateBranchController = async (req: AuthRequest, res: Response) =>
         select: { mrcNo: true },
       }),
     ]);
-    const mrc = checkMrc(mrcNo, { current: [existing?.mrcNo, org?.mrcNo] });
+    const mrc = checkMrc(mrcNo, { current: [existing?.mrcNo, org?.mrcNo], allowCustom: true });
     if (!mrc.ok) {
       return res.status(400).json({ error: mrc.error, code: mrc.code });
     }

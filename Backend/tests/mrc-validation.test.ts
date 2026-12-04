@@ -97,6 +97,13 @@ describe("checkMrc", () => {
     expect(checkMrc("TESTMRC0002", { relaxed: false, current: ["TESTMRC0001"] }).ok).toBe(false)
   })
 
+  it("accepts a custom 11-character MRC when the configuration screen allows it", () => {
+    expect(checkMrc("EXCELEGDE26", { relaxed: false, allowCustom: true })).toEqual({ ok: true, value: "EXCELEGDE26" })
+    expect(checkMrc("EXCELEGDE26", { relaxed: false }).ok).toBe(false)
+    expect(checkMrc("SHORT", { allowCustom: true }).ok).toBe(false)
+    expect(checkMrc("EXCELEGDE2!", { allowCustom: true }).ok).toBe(false)
+  })
+
   it("normalizeMrcOrThrow throws a 400 MrcFormatError", () => {
     expect(() => normalizeMrcOrThrow("bad", { relaxed: false })).toThrow(MrcFormatError)
     try {

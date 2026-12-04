@@ -92,6 +92,7 @@ export async function upsertOrganizationSettings(
     ]);
     mrc = normalizeMrcOrThrow(ebmConfigPatch.mrcNo, {
       current: [currentOrg?.mrcNo, currentBranch?.mrcNo],
+      allowCustom: true,
     });
   }
   const dvcSrlNo =

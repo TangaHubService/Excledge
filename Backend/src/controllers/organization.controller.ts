@@ -348,7 +348,7 @@ export const updateOrganization = async (req: Request, res: Response) => {
     }
 
     // CIS spec Art. 3.2.1 MRC format (relaxed in sandbox/mock), same rule as branch update.
-    const mrc = checkMrc(mrcNo, { current: [existingOrg?.mrcNo] });
+    const mrc = checkMrc(mrcNo, { current: [existingOrg?.mrcNo], allowCustom: true });
     if (!mrc.ok) {
       return res.status(400).json({ error: mrc.error, code: mrc.code });
     }
