@@ -117,7 +117,7 @@ function persistTx(saleId: number, operation: string, label: string, request: Ro
     ebmInvoiceNumber: vsdc.rcptNo, sdcDateTime: new Date(vsdc.sdcDateTime),
     sdcRcptNo: parseInt(vsdc.rcptNo, 10), totalRcptNo: parseInt(vsdc.totRcptNo, 10),
     sdcId: vsdc.sdcId, internalData: vsdc.intrlData, receiptSignature: vsdc.vsdcSignature, qrPayload: null,
-    responseData: { raw: reply, normalized: vsdc, requestPayload: request },
+    responseData: { raw: reply, normalized: vsdc, requestPayload: request, mrcUsed: device.orgMrcNo ?? device.mrcNo ?? null },
     createdAt: new Date(),
   }
 }
@@ -298,6 +298,20 @@ describe("device MRC (CIS spec Art. 3.2.1)", () => {
       expect(t[fmt]).not.toContain("TESTWIS0102946")
     }
     expect(vsdcPrintedTextErrors(t["80mm"], p, record)).toEqual([])
+  })
+
+  it("reprinting an existing sale keeps the MRC used when it was created, not a later change", async () => {
+    device.mrcNo = "AAA01000123"
+    device.orgMrcNo = null
+    fiscalizeAll() // snapshot captured at creation time
+    device.mrcNo = "BBB01000456" // MRC changed after the sale
+    const p = (await composeInvoicePayload(req(68)))!
+    expect(p.sdcInformation.mrcNo).toBe("AAA01000123")
+    const t = await renderedTexts(p)
+    for (const fmt of ["80mm", "A4", "A5", "html"]) {
+      expect(t[fmt]).toContain("AAA01000123")
+      expect(t[fmt]).not.toContain("BBB01000456")
+    }
   })
 
   it("uses the organization-wide MRC for every branch, overriding a legacy per-branch value", async () => {

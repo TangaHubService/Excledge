@@ -854,7 +854,7 @@ async function runEbmOutboxBatch(limit: number): Promise<{
             // only when the EJ POST below is acknowledged.
             journalText: ejText,
             ejSent: false,
-            responseData: { raw: result.rawBody, normalized: vsdc, requestPayload: payload } as any,
+            responseData: { raw: result.rawBody, normalized: vsdc, requestPayload: payload, mrcUsed: envelope.mrcNo || vsdc.mrcNo || null } as any,
           },
         }),
         prisma.ebmOutbox.update({

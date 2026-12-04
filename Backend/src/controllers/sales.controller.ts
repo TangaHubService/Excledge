@@ -18,7 +18,7 @@ import { calculateProfit } from "../services/profit.service"
 import { getAverageCost } from "../services/cost-price.service"
 import { buildBranchFilter, getBranchIdForOperation, resolveBranchIdForWrite } from "../middleware/branchAuth.middleware"
 import { success, error as apiError } from "../utils/apiResponse"
-import { configuredMrc, resolveReportMrc } from "../utils/mrc"
+import { configuredMrc, resolveReportMrc, readSaleMrcSnapshot } from "../utils/mrc"
 import { TaxService } from "../services/tax.service"
 import { round2 } from "../services/money.service"
 import { getOrganizationSettings } from "../services/organization-settings.service"
@@ -1515,7 +1515,10 @@ export const getEbmReceipt = async (req: BranchAuthRequest, res: Response) => {
       : null;
 
     const signedMrc = (tx.responseData as { normalized?: { mrcNo?: string } } | null)?.normalized?.mrcNo;
-    const mrcNo = configuredMrc(branch, org) || signedMrc || resolveReportMrc(branch, org);
+    // A reprint of an already-created sale keeps the MRC used when that sale was created; only a
+    // NEW request to VSDC uses the currently-configured MRC. Snapshot first, then VSDC-reported,
+    // then currently-configured.
+    const mrcNo = readSaleMrcSnapshot(tx.responseData) || signedMrc || configuredMrc(branch, org) || resolveReportMrc(branch, org);
     // `tx` is this sale's own successful VSDC response — prefer the ID it was actually stamped with
     // over the (possibly still-unconfigured) device setting, same precedence composeInvoicePayload
     // uses.
@@ -2033,9 +2036,12 @@ export async function composeInvoicePayload(
     // The request/response actually exchanged with VSDC.
     const vsdcRecord = readVsdcRecord(fiscalTx?.responseData)
 
-    // MRC: the device MRC configured in the CIS (spec Art. 3.2.1); the value
-    // VSDC returned on the signed receipt is the fallback for unconfigured devices.
-    const mrcNo = configuredMrc(branch, org) || vsdcMrcNo(vsdcRecord) || norm?.mrcNo || resolveReportMrc(branch, org)
+    // MRC: a reprint or re-download of an already-created sale prints the MRC used when that sale
+    // was created (snapshot on its VSDC transaction), so changing the configured MRC later never
+    // rewrites history. Only a NEW request to VSDC uses the currently-configured MRC. Fall back to
+    // the value VSDC returned on the signed receipt, then the currently-configured MRC, then legacy
+    // device fields.
+    const mrcNo = readSaleMrcSnapshot(fiscalTx?.responseData) || vsdcMrcNo(vsdcRecord) || norm?.mrcNo || configuredMrc(branch, org) || resolveReportMrc(branch, org)
     // Prefer the ID stamped in the successful RRA response.
     let sdcId = fiscalTx?.sdcId ?? vsdcSdcId(vsdcRecord) ?? branch?.ebmDeviceId ?? org?.ebmDeviceId ?? null
     // Proforma/training documents never get their own fiscalTx (never submitted to VSDC), and the

@@ -117,6 +117,25 @@ export function resolveReportMrc(
   );
 }
 
+/**
+ * The MRC snapshot captured on a sale's successful VSDC transaction. A reprint or re-download of
+ * an already-created sale must print the MRC that was used when the sale was created, not the
+ * currently-configured value. `mrcUsed` is what we sent to VSDC; `normalized.mrcNo` is what VSDC
+ * returned; either is the historical value for that sale.
+ */
+export function readSaleMrcSnapshot(responseData: unknown): string | null {
+  if (!responseData || typeof responseData !== 'object' || Array.isArray(responseData)) return null;
+  const r = responseData as Record<string, unknown>;
+  const mrcUsed = blankToNull(typeof r.mrcUsed === 'string' ? (r.mrcUsed as string) : null);
+  if (mrcUsed) return mrcUsed;
+  const normalized = r.normalized;
+  if (normalized && typeof normalized === 'object' && !Array.isArray(normalized)) {
+    const m = (normalized as Record<string, unknown>).mrcNo;
+    return blankToNull(typeof m === 'string' ? m : null);
+  }
+  return null;
+}
+
 /** Configured MRC that disagrees with the one VSDC reports for the device, or null when they agree. */
 export function mrcMismatch(configured: string | null | undefined, reported: string | null | undefined): string | null {
   const c = blankToNull(configured);
