@@ -96,6 +96,13 @@ export async function createBranch(params: CreateBranchParams) {
     throw new Error(`Branch code ${code} already exists in this organization`);
   }
 
+  // One MRC for the whole organization: a new branch inherits the organization's device MRC so
+  // every branch row shows the same value that is printed on its receipts.
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { mrcNo: true },
+  });
+
   // Create branch
   return await prisma.branch.create({
     data: {
@@ -107,6 +114,7 @@ export async function createBranch(params: CreateBranchParams) {
       phone,
       metadata,
       status: BranchStatus.ACTIVE,
+      mrcNo: org?.mrcNo ?? null,
     },
   });
 }

@@ -16,7 +16,7 @@ import {
   getBranchUsers,
 } from '../services/branch.service';
 import { auditLogger } from '../utils/auditLogger';
-import { getMainBranchId } from '../services/vsdc-branch.service';
+import { saveOrganizationMrc } from '../services/organization-mrc.service';
 
 /** Get all branches for an organization */
 export const getBranchesController = async (req: AuthRequest, res: Response) => {
@@ -167,14 +167,11 @@ export const updateBranchController = async (req: AuthRequest, res: Response) =>
       vsdcUrl: vsdcUrl === undefined ? undefined : vsdcUrl,
     });
 
-    // The EBM page configures the organization's one MRC on the main branch. Mirror it onto the
-    // organization so the same value is authoritative for every branch (including the East branch
-    // and any branch created later) instead of printing a stale per-branch value.
-    if (mrc.value !== undefined && (await getMainBranchId(organizationId)) === branchId) {
-      await prisma.organization.update({
-        where: { id: organizationId },
-        data: { mrcNo: mrc.value },
-      });
+    // The MRC identifies the organization's one RRA/VSDC device, not an individual branch. Writing
+    // it from the EBM page stores the same value on the organization and every branch, so settings,
+    // device configuration and every printed receipt agree.
+    if (mrc.value !== undefined) {
+      await saveOrganizationMrc(organizationId, mrc.value);
     }
 
     await auditLogger.system(req, {

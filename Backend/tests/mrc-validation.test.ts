@@ -5,6 +5,7 @@ const ebmConfig = vi.hoisted(() => ({ environment: "production", useMock: false 
 vi.mock("../src/config", () => ({ config: { ebm: ebmConfig } }))
 
 const orgUpdate = vi.fn(async () => ({}))
+const branchUpdate = vi.fn(async () => ({}))
 const branchUpdateMany = vi.fn(async () => ({ count: 1 }))
 const stored = { org: null as string | null, branch: null as string | null }
 
@@ -16,12 +17,14 @@ vi.mock("../src/lib/prisma", () => ({
     },
     branch: {
       // The main branch (id 1) holds the organization's RRA/VSDC configuration.
-      update: (...a: any[]) => (branchUpdateMany as any)(...a),
+      update: (...a: any[]) => (branchUpdate as any)(...a),
+      updateMany: (...a: any[]) => (branchUpdateMany as any)(...a),
       findFirst: vi.fn(async () => ({ id: 1 })),
       findUnique: vi.fn(async () => ({ bhfId: "00", ebmSerialNo: null, mrcNo: stored.branch })),
       count: vi.fn(async () => 0),
     },
     $queryRaw: vi.fn(async () => [{ sidebarConfig: {}, featureFlags: {}, preferences: {} }]),
+    $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),
   },
 }))
 
@@ -43,6 +46,7 @@ beforeEach(() => {
   stored.org = null
   stored.branch = null
   orgUpdate.mockClear()
+  branchUpdate.mockClear()
   branchUpdateMany.mockClear()
 })
 
@@ -142,11 +146,11 @@ describe("configuredMrc / mrcMismatch", () => {
 })
 
 describe("upsertOrganizationSettings ebmConfig", () => {
-  it("writes the normalized MRC to mrcNo on the org and main branch", async () => {
+  it("writes the normalized MRC to mrcNo on the org and every branch", async () => {
     await upsertOrganizationSettings(1, { ebmConfig: { mrcNo: " wis01000123 " } } as any)
     expect(orgUpdate).toHaveBeenCalledWith({ where: { id: 1 }, data: { mrcNo: "WIS01000123" } })
     expect(branchUpdateMany).toHaveBeenCalledWith({
-      where: { id: 1 },
+      where: { organizationId: 1 },
       data: { mrcNo: "WIS01000123" },
     })
   })
@@ -154,7 +158,7 @@ describe("upsertOrganizationSettings ebmConfig", () => {
   it("stores the device serial as entered, without MRC validation", async () => {
     await upsertOrganizationSettings(1, { ebmConfig: { dvcSrlNo: " excelwartest " } } as any)
     expect(orgUpdate).toHaveBeenCalledWith({ where: { id: 1 }, data: { ebmSerialNo: "excelwartest" } })
-    expect(branchUpdateMany).toHaveBeenCalledWith({
+    expect(branchUpdate).toHaveBeenCalledWith({
       where: { id: 1 },
       data: { ebmSerialNo: "excelwartest" },
     })
@@ -165,6 +169,7 @@ describe("upsertOrganizationSettings ebmConfig", () => {
       upsertOrganizationSettings(1, { ebmConfig: { tin: "100000000", mrcNo: "BAD" } } as any),
     ).rejects.toBeInstanceOf(MrcFormatError)
     expect(orgUpdate).not.toHaveBeenCalled()
+    expect(branchUpdate).not.toHaveBeenCalled()
     expect(branchUpdateMany).not.toHaveBeenCalled()
   })
 

@@ -492,6 +492,25 @@ export function OrganizationConfig() {
                                         </p>
                                     </div>
 
+                                    <div className="space-y-2">
+                                        <Label className="flex items-center gap-2">
+                                            <Fingerprint className="h-4 w-4 text-muted-foreground" />
+                                            MRC (Machine Registration Code)
+                                        </Label>
+                                        <Input
+                                            value={organization?.mrcNo || ''}
+                                            readOnly
+                                            disabled
+                                            placeholder="Not set"
+                                            className="rounded-xl font-mono"
+                                        />
+                                        <p className="text-xs text-muted-foreground">
+                                            One MRC for the whole organization, printed on every receipt from every
+                                            branch. Set or change it on the{' '}
+                                            <Link to="/dashboard/ebm-outbox" className="text-primary underline">EBM page</Link>.
+                                        </p>
+                                    </div>
+
                                     <div className="space-y-2 md:col-span-2">
                                         <div className="flex items-center justify-between rounded-xl border border-border bg-surface-subtle px-4 py-3">
                                             <div>

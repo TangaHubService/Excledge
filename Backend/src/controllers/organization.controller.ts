@@ -18,6 +18,7 @@ import {
 } from "../services/organization-settings.service";
 import type { OrganizationSettingsPatch } from "../types/organization-settings.types";
 import { checkMrc, MrcFormatError } from "../utils/mrc";
+import { saveOrganizationMrc } from "../services/organization-mrc.service";
 import { maxDiscountPercentError } from "../services/discount.service";
 
 import { Prisma, RraTaxCode } from "@prisma/client";
@@ -425,9 +426,6 @@ export const updateOrganization = async (req: Request, res: Response) => {
           ...(ebmSerialNo !== undefined
             ? { ebmSerialNo: ebmSerialNo == null || ebmSerialNo.trim() === "" ? null : ebmSerialNo.trim() }
             : {}),
-          ...(mrc.value !== undefined
-            ? { mrcNo: mrc.value }
-            : {}),
           // CIS §5.3/§16: while on, every new sale is a Training Sale (TS) and only TS receipts can
           // be refunded (as TR).
           ...(trainingMode !== undefined
@@ -444,6 +442,11 @@ export const updateOrganization = async (req: Request, res: Response) => {
     });
     if (organization instanceof TinResetBlockedError) {
       return res.status(409).json({ error: organization.message, code: "TIN_RESET_BLOCKED_UNSENT" });
+    }
+    // One MRC for the whole organization: store it once and mirror it onto every branch so the
+    // settings page, the device configuration and every printed receipt agree.
+    if (mrc.value !== undefined) {
+      await saveOrganizationMrc(id, mrc.value);
     }
     if (becameVatRegistered) {
       // Re-send the items to RRA with their new tax type.

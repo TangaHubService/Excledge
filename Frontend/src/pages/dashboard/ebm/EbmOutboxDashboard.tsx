@@ -154,7 +154,7 @@ function EbmCredentialsCard() {
       setSavedMsg(
         tinChanged && savedTin
           ? 'TIN changed and the VSDC device was reset. Click "Initialize with RRA" before making sales.'
-          : 'RRA / VSDC configuration saved. Every branch uses it.',
+          : 'RRA / VSDC configuration saved. The same MRC is now used by every branch and printed on every receipt.',
       );
       await load();
     } catch (e: any) {
@@ -313,7 +313,21 @@ function EbmCredentialsCard() {
           <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-0.5">
             <p className="font-medium text-foreground">RRA device initialization</p>
             {initInfo.taxpayer && <p>Taxpayer: {initInfo.taxpayer}{initInfo.branch ? ` · ${initInfo.branch}` : ''}</p>}
-            <p>SDC ID: <span className="font-mono">{initInfo.sdcId ?? '—'}</span> · MRC: <span className="font-mono">{initInfo.mrcNo ?? '—'}</span>{initInfo.dvcId ? <> · Device: <span className="font-mono">{initInfo.dvcId}</span></> : null}</p>
+            <p>SDC ID: <span className="font-mono">{initInfo.sdcId ?? '—'}</span> · RRA MRC: <span className="font-mono">{initInfo.reportedMrcNo ?? initInfo.mrcNo ?? '—'}</span>{initInfo.dvcId ? <> · Device: <span className="font-mono">{initInfo.dvcId}</span></> : null}</p>
+            {initInfo.reportedMrcNo && (form.mrcNo ?? '').trim().toUpperCase() !== String(initInfo.reportedMrcNo).toUpperCase() && (
+              <p className="pt-1">
+                RRA reports <span className="font-mono">{initInfo.reportedMrcNo}</span> for this device, but the configured
+                MRC is <span className="font-mono">{form.mrcNo || 'blank'}</span>. Use the RRA value so the device,
+                settings and receipts all match:{' '}
+                <button
+                  type="button"
+                  className="text-primary underline"
+                  onClick={() => set('mrcNo', String(initInfo.reportedMrcNo).toUpperCase())}
+                >
+                  use {initInfo.reportedMrcNo}
+                </button>
+              </p>
+            )}
             <p>RRA last invoice #: {initInfo.lastInvoiceNo ?? 0} · last receipt #: {initInfo.lastReceiptNo ?? 0}{initInfo.seededCounterTo ? ` · local counter seeded to ${initInfo.seededCounterTo}` : ''}</p>
           </div>
         )}

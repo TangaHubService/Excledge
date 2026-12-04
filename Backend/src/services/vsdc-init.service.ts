@@ -7,6 +7,7 @@ import logger from '../utils/logger';
 import { hasMrcLength, mrcMismatch } from '../utils/mrc';
 import { purchaseCounterKey } from './vsdc-purchase-counter.service';
 import { applyRraVatStatus, rraVatRegisteredFromInit, type VatStatusChange } from './rra-vat-status.service';
+import { saveOrganizationMrc } from './organization-mrc.service';
 
 /**
  * RRA VSDC device initialization (RRA checklist §58). Calls /initializer/selectInitInfo with (TIN,
@@ -63,7 +64,6 @@ export async function initializeVsdcDevice(
       where: { id: branchId },
       data: {
         ebmDeviceId: info.sdcId ?? undefined,
-        mrcNo: mrcFill,
         bhfId: info.bhfId ?? undefined,
         ebmInitializedAt: new Date(),
         ebmInitInfo: info as unknown as Prisma.InputJsonValue,
@@ -74,11 +74,13 @@ export async function initializeVsdcDevice(
       where: { id: organizationId },
       data: {
         ebmDeviceId: info.sdcId ?? undefined,
-        mrcNo: mrcFill,
         ebmInitializedAt: new Date(),
       },
     });
   }
+  // A blank MRC is filled from RRA once, at organization level, so every branch and every receipt
+  // uses the same device MRC.
+  if (mrcFill) await saveOrganizationMrc(organizationId, mrcFill);
   const mrcWarning = mrcMismatch(envelope.mrcNo, reportedMrc);
   if (mrcWarning) logger.warn(`[VSDC-INIT] org ${organizationId} branch ${branchId ?? '-'}: ${mrcWarning}`);
 

@@ -10,6 +10,7 @@ import {
   OrganizationSettingsPatch,
 } from "../types/organization-settings.types";
 import { normalizeMrcOrThrow } from "../utils/mrc";
+import { saveOrganizationMrc } from "./organization-mrc.service";
 
 /** Shallow-merges a possibly-partial/legacy JSON blob onto its typed default. */
 function withDefaults<T extends object>(defaults: T, stored: unknown): T {
@@ -100,16 +101,19 @@ export async function upsertOrganizationSettings(
   if (ebmConfigPatch.tin !== undefined) updateData.TIN = ebmConfigPatch.tin === "" ? null : ebmConfigPatch.tin;
   if (ebmConfigPatch.ebmDeviceId !== undefined) updateData.ebmDeviceId = ebmConfigPatch.ebmDeviceId === "" ? null : ebmConfigPatch.ebmDeviceId;
   if (dvcSrlNo !== undefined) updateData.ebmSerialNo = dvcSrlNo;
-  if (mrc !== undefined) updateData.mrcNo = mrc;
 
   if (Object.keys(updateData).length > 0) {
     await prisma.organization.update({ where: { id: organizationId }, data: updateData });
   }
 
+  // One MRC for the whole organization: store it once and mirror it onto every branch.
+  if (mrc !== undefined) {
+    await saveOrganizationMrc(organizationId, mrc);
+  }
+
   const branchUpdateData: Record<string, unknown> = {};
   if (ebmConfigPatch.bhfId !== undefined) branchUpdateData.bhfId = ebmConfigPatch.bhfId === "" ? null : ebmConfigPatch.bhfId;
   if (dvcSrlNo !== undefined) branchUpdateData.ebmSerialNo = dvcSrlNo;
-  if (mrc !== undefined) branchUpdateData.mrcNo = mrc;
 
   if (Object.keys(branchUpdateData).length > 0) {
     // The main branch holds the organization's one RRA/VSDC configuration.

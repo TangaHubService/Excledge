@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
 
 let branchUpdateArgs: any = null
+let branchUpdateManyArgs: any = null
 let counterQuery: any = null
 
 // The main branch holds the VSDC configuration; tests pass the branch through unchanged.
@@ -14,8 +15,12 @@ vi.mock("../src/services/vsdc-branch.service", () => ({
 
 vi.mock("../src/lib/prisma", () => ({
   prisma: {
-    branch: { update: vi.fn(async (a: any) => { branchUpdateArgs = a; return {} }) },
+    branch: {
+      update: vi.fn(async (a: any) => { branchUpdateArgs = a; return {} }),
+      updateMany: vi.fn(async (a: any) => { branchUpdateManyArgs = a; return { count: 2 } }),
+    },
     organization: { update: vi.fn(async () => ({})) },
+    $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),
     $queryRaw: vi.fn(async (strings: any, ...values: any[]) => {
       counterQuery = { strings, values }
       return [{ nextSequence: 5001 }]
@@ -45,6 +50,7 @@ import { initializeVsdcDevice } from "../src/services/vsdc-init.service"
 
 beforeEach(() => {
   branchUpdateArgs = null
+  branchUpdateManyArgs = null
   counterQuery = null
 })
 
@@ -78,7 +84,12 @@ describe("initializeVsdcDevice (§58)", () => {
     })
     const r = await initializeVsdcDevice(1, 3)
     expect(r.success).toBe(true)
-    expect(branchUpdateArgs.data.mrcNo).toBe("WIS01029467")
+    // The filled MRC is stored once for the organization and mirrored to every branch.
+    expect(branchUpdateManyArgs).toMatchObject({
+      where: { organizationId: 1 },
+      data: { mrcNo: "WIS01029467" },
+    })
+    expect(branchUpdateArgs.data.mrcNo).toBeUndefined()
     expect(r.mrcWarning).toBeUndefined()
   })
 
@@ -88,6 +99,7 @@ describe("initializeVsdcDevice (§58)", () => {
     const r = await initializeVsdcDevice(1, 3)
     expect(r.success).toBe(true)
     expect(branchUpdateArgs.data.mrcNo).toBeUndefined()
+    expect(branchUpdateManyArgs).toBeNull()
   })
 
   it("rejects a device registered to a different TIN (§22)", async () => {
