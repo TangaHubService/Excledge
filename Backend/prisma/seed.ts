@@ -25,7 +25,7 @@ import {
 } from "../src/services/batch.service"
 import { removeStock, addStock } from "../src/services/inventory-ledger.service"
 import { TaxService } from "../src/services/tax.service"
-import { generateInvoiceNumber, walkInCustTin } from "../src/services/rra-ebm.service"
+import { generateInvoiceNumber } from "../src/services/rra-ebm.service"
 import {
   allocateItemCd,
   DEFAULT_ITEM_CLASSIFICATION_CD,
@@ -991,13 +991,11 @@ async function seedDemoDataset() {
     },
   })
 
-  // Org-level RRA purchase-code pools (buyer-scoped checksum). Seed enough for
-  // walk-in B2C (placeholder TIN) + the B2B corporate buyer + insurer.
-  const walkInBuyerTin = walkInCustTin(walkIn.id)
+  // Org-level RRA purchase-code pools (buyer-scoped checksum). Purchase codes are B2B-only, so
+  // only the corporate buyer and insurer need pools — B2C walk-ins submit no prcOrdCd.
   const sellerTin = org.TIN!.trim()
   const purchasePools: Array<{ buyerTin: string; count: number }> = [
     { buyerTin: "100000000", count: 30 },
-    { buyerTin: walkInBuyerTin, count: 40 },
     { buyerTin: "100000001", count: 10 },
   ]
   // Codes are unique per org (not per buyer), so share the exclusion set

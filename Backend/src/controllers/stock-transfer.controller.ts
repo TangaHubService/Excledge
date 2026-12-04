@@ -19,6 +19,16 @@ function branchInvolvementFilter(req: BranchAuthRequest) {
   return {};
 }
 
+// A transfer touches two branch inventories.  Branch-restricted users must be
+// assigned to both sides before they can initiate one; otherwise selecting an
+// allowed `branchId` in the query could be used to move stock from/to any
+// branch in the request body.
+function canManageTransferBranches(req: BranchAuthRequest, branchIds: number[]) {
+  if (req.branchScope === "ALL") return true;
+  const allowedBranches = new Set(req.branchIds ?? []);
+  return branchIds.every((branchId) => allowedBranches.has(branchId));
+}
+
 export const listStockTransfers = async (req: BranchAuthRequest, res: Response) => {
   try {
     const organizationId = parseInt(req.params.organizationId);
@@ -75,6 +85,9 @@ export const createStockTransfer = async (req: BranchAuthRequest, res: Response)
 
     const fromId = parseInt(fromBranchId);
     const toId = parseInt(toBranchId);
+    if (!canManageTransferBranches(req, [fromId, toId])) {
+      return res.status(403).json(apiError("Forbidden: You do not have access to both transfer branches"));
+    }
     const [fromB, toB] = await Promise.all([
       prisma.branch.findFirst({ where: { id: fromId, organizationId, status: "ACTIVE" } }),
       prisma.branch.findFirst({ where: { id: toId, organizationId, status: "ACTIVE" } }),
@@ -125,7 +138,9 @@ export const approveStockTransfer = async (req: BranchAuthRequest, res: Response
     const id = parseInt(req.params.id);
     const userId = parseInt(String(req.user?.userId));
 
-    const t = await prisma.stockTransfer.findFirst({ where: { id, organizationId } });
+    const t = await prisma.stockTransfer.findFirst({
+      where: { id, organizationId, ...branchInvolvementFilter(req) },
+    });
     if (!t) return res.status(404).json(apiError("Stock transfer not found"));
     if (t.status !== "PENDING") {
       return res.status(400).json(apiError("Only PENDING transfers can be approved"));
@@ -147,7 +162,9 @@ export const rejectStockTransfer = async (req: BranchAuthRequest, res: Response)
     const organizationId = parseInt(req.params.organizationId);
     const id = parseInt(req.params.id);
 
-    const t = await prisma.stockTransfer.findFirst({ where: { id, organizationId } });
+    const t = await prisma.stockTransfer.findFirst({
+      where: { id, organizationId, ...branchInvolvementFilter(req) },
+    });
     if (!t) return res.status(404).json(apiError("Stock transfer not found"));
     if (t.status !== "PENDING") {
       return res.status(400).json(apiError("Only PENDING transfers can be rejected"));
@@ -171,7 +188,7 @@ export const completeStockTransfer = async (req: BranchAuthRequest, res: Respons
     const userId = parseInt(String(req.user?.userId));
 
     const t = await prisma.stockTransfer.findFirst({
-      where: { id, organizationId },
+      where: { id, organizationId, ...branchInvolvementFilter(req) },
       include: { items: true },
     });
     if (!t) return res.status(404).json(apiError("Stock transfer not found"));

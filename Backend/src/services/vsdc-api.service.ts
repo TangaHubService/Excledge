@@ -295,7 +295,7 @@ async function postToEndpoint(
 
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`;
   const reqTin = typeof body.tin === 'string' ? body.tin : '';
-  logger.info(`[RRA][REQ] tin=${reqTin || '—'} POST ${url}`);
+  logger.info(`[RRA][REQ] tin=${reqTin || '—'} POST ${url} payload=${JSON.stringify(body)}`);
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), config.ebm.requestTimeoutMs);
 
@@ -632,7 +632,7 @@ async function postLookup<T = unknown>(
   }
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`
   const reqTin = typeof body.tin === 'string' ? body.tin : ''
-  logger.info(`[RRA][REQ] tin=${reqTin || '—'} POST ${url}`)
+  logger.info(`[RRA][REQ] tin=${reqTin || '—'} POST ${url} payload=${JSON.stringify(body)}`)
   const controller = new AbortController()
   const t = setTimeout(() => controller.abort(), timeoutMs)
   try {

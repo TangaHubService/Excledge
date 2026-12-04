@@ -632,7 +632,7 @@ export async function commitSale(params: CommitSaleParams): Promise<CommitSaleRe
           where: { organizationId, code: suppliedPrcOrdCd, consumed: false },
           data: { consumed: true, consumedSaleId: (newSale as any).id, consumedAt: new Date() },
         })
-      } else if (custTin && !custTin.startsWith("7")) {
+      } else if (isValidRraTin(custTin)) {
         const allocated =
           (await consumeOrgPurchaseCode(organizationId, custTin, (newSale as any).id, tx)) ??
           ((newSale as any).customer?.prcOrdCd ?? null)

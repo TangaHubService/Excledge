@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma'
+import { isValidCustomerPhone, normalizeCustomerPhone } from '../validations/customers.validation'
 
 export interface ValidationError {
   field: string
@@ -60,6 +61,32 @@ export function validatePhone(phone: string | null | undefined, isRequired: bool
     }
   }
 
+  return { isValid: true, errors: [] }
+}
+
+/**
+ * Validate a customer phone with the same strict, normalising rules as the customer API.
+ * Kept separate from `validatePhone` so supplier/branch imports keep their looser rule.
+ */
+export function validateCustomerPhone(
+  phone: string | null | undefined,
+  isRequired: boolean = true,
+): ValidationResult {
+  if (!phone || String(phone).trim() === "") {
+    if (isRequired) {
+      return { isValid: false, errors: [{ field: "phone", message: "Phone number is required" }] }
+    }
+    return { isValid: true, errors: [] }
+  }
+  if (!isValidCustomerPhone(String(phone))) {
+    return {
+      isValid: false,
+      errors: [{
+        field: "phone",
+        message: "Invalid phone number — expected +2507XXXXXXXX, 07XXXXXXXX, or +<country code><digits>",
+      }],
+    }
+  }
   return { isValid: true, errors: [] }
 }
 
@@ -249,8 +276,8 @@ export async function validateCustomerRow(
     errors.push({ field: "name", message: "Name is required" })
   }
 
-  // Phone validation
-  const phoneValidation = validatePhone(phone, true)
+  // Phone validation (customer-specific: strict Rwandan shape, normalises `+2500…`/`00250…`)
+  const phoneValidation = validateCustomerPhone(phone, true)
   if (!phoneValidation.isValid) {
     errors.push(...phoneValidation.errors)
   }
@@ -318,7 +345,7 @@ export async function validateCustomerRow(
     rowIndex,
     rowData: {
       name: name ? String(name).trim() : "",
-      phone: phone ? String(phone).trim() : "",
+      phone: phone ? normalizeCustomerPhone(String(phone)) : "",
       email: email ? String(email).trim() : null,
       address: address ? String(address).trim() : null,
       customerType: typeUpper,

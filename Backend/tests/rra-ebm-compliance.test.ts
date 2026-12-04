@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TaxService } from '../src/services/tax.service';
 import { parseVsdcResponse, parseVsdcStatusCode } from '../src/services/vsdc-api.service';
-import { parseGatewayResponse, gatewayErrorMessage, buildRraSendReceiptPayload, isValidRraTin, isValidVsdcPhone, resolveVsdcBuyerIdentity, toVsdcCustTinMobile, resolveCustTinForVsdc, walkInCustTin, PurchaseCodeMissingError, type SaleWithRelations } from '../src/services/rra-ebm.service';
+import { parseGatewayResponse, gatewayErrorMessage, buildRraSendReceiptPayload, isValidRraTin, isValidVsdcPhone, resolveVsdcBuyerIdentity, toVsdcCustTinMobile, effectiveBuyerTin, PurchaseCodeMissingError, type SaleWithRelations } from '../src/services/rra-ebm.service';
 import type { VsdcEnvelope } from '../src/services/vsdc-api.service';
 import { validateRefundReasonCode, getRefundReasonCodes, DEFAULT_RFD_RSN_CD, resolvePkgUnitCd, resolveQtyUnitCd } from '../src/services/rra-code.service';
 import { deriveQtyUnitCd } from '../src/services/item-code.service';
@@ -527,8 +527,8 @@ describe('RRA refund reason codes (code class 32)', () => {
 });
 
 // Customer TIN — valid TINs pass through, business buyers without one block,
-// walk-in individuals get the documented placeholder (never the seller TIN)
-describe('resolveCustTinForVsdc — safe customer TIN handling', () => {
+// B2C walk-ins never receive a synthetic placeholder TIN or a purchase code.
+describe('effectiveBuyerTin — B2B-only purchase-code scoping', () => {
   const base = { id: 9, saleNumber: 'SALE-1' };
 
   it('accepts 1- and 9-prefix 9-digit TINs', () => {
@@ -544,31 +544,20 @@ describe('resolveCustTinForVsdc — safe customer TIN handling', () => {
   });
 
   it('uses the customer real TIN when valid', () => {
-    expect(resolveCustTinForVsdc({
+    expect(effectiveBuyerTin({
       ...base,
       customer: { id: 1, name: 'Real Ltd', phone: '', TIN: '100000001', customerType: 'CORPORATE', email: null },
     })).toBe('100000001');
   });
 
-  it('blocks CORPORATE/INSURANCE buyers without a valid TIN', () => {
-    for (const t of ['CORPORATE', 'INSURANCE']) {
-      expect(() => resolveCustTinForVsdc({
-        ...base,
-        customer: { id: 1, name: 'No Tin Ltd', phone: '', TIN: null, customerType: t, email: null },
-      })).toThrow(/no valid 9-digit RRA TIN/);
+  it('returns no purchase-code TIN for a B2C walk-in, even with a phone', () => {
+    for (const customer of [
+      { id: 42, name: 'Walk-in Customer', phone: '', TIN: null, customerType: 'INDIVIDUAL', email: null },
+      { id: 42, name: 'Walk-in Customer', phone: '+250788428899', TIN: null, customerType: 'INDIVIDUAL', email: null },
+      { id: 42, name: 'Walk-in Customer', phone: '', TIN: '000000000', customerType: 'INDIVIDUAL', email: null },
+    ]) {
+      expect(effectiveBuyerTin({ ...base, customer })).toBe('');
     }
-  });
-
-  it('gives walk-in individuals the deterministic placeholder, never the seller TIN', () => {
-    const tin = resolveCustTinForVsdc({
-      ...base,
-      customer: { id: 42, name: 'Walk-in Customer', phone: '', TIN: null, customerType: 'INDIVIDUAL', email: null },
-    });
-    expect(tin).toBe(walkInCustTin(42));
-    // 19xxxxxxx band (deliberate — avoids colliding with common RRA sandbox
-    // test TINs such as 100000000/100000001, see walkInCustTin).
-    expect(tin).toBe('190000042');
-    expect(isValidRraTin(tin)).toBe(true);
   });
 });
 
@@ -624,6 +613,28 @@ describe('buildRraSendReceiptPayload — submission guards', () => {
   it('forwards the sale purchase code when present', () => {
     const payload = buildRraSendReceiptPayload(makeSale(), org, '01') as any;
     expect(payload.prcOrdCd).toBe('ABC123');
+  });
+
+  it('does not send a purchase code or synthetic TIN for a B2C walk-in', () => {
+    const sale = makeSale({ prcOrdCd: 'ABC123' });
+    (sale.customer as any).TIN = null;
+    (sale.customer as any).phone = '+250788428899';
+    const payload = buildRraSendReceiptPayload(sale, org, '01') as any;
+    expect(payload.custTin).toBe('788428899');
+    expect(payload.prcOrdCd).toBeNull();
+    expect(payload.receipt.custTin).toBeNull();
+    expect(payload.receipt.custMblNo).toBe('+250788428899');
+  });
+
+  it('does not send a purchase code when a B2C walk-in has no phone either', () => {
+    const sale = makeSale({ prcOrdCd: 'ABC123' });
+    (sale.customer as any).TIN = null;
+    (sale.customer as any).phone = '';
+    const payload = buildRraSendReceiptPayload(sale, org, '01') as any;
+    expect(payload.custTin).toBeNull();
+    expect(payload.prcOrdCd).toBeNull();
+    expect(payload.receipt.custTin).toBeNull();
+    expect(payload.receipt.custMblNo).toBeNull();
   });
 
   it('throws for a catalog product without an RRA itemCd', () => {

@@ -7,7 +7,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.mock("../src/lib/prisma", () => ({
   prisma: {
-    stockTransfer: { findMany: vi.fn(), findFirst: vi.fn() },
+    stockTransfer: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
     supplierPayment: { findMany: vi.fn(), findFirst: vi.fn(), aggregate: vi.fn(), count: vi.fn() },
     debtPayment: { findMany: vi.fn() },
     customer: { findMany: vi.fn() },
@@ -15,7 +15,14 @@ vi.mock("../src/lib/prisma", () => ({
 }));
 
 import { prisma } from "../src/lib/prisma";
-import { listStockTransfers, getStockTransfer } from "../src/controllers/stock-transfer.controller";
+import {
+  approveStockTransfer,
+  completeStockTransfer,
+  createStockTransfer,
+  getStockTransfer,
+  listStockTransfers,
+  rejectStockTransfer,
+} from "../src/controllers/stock-transfer.controller";
 import { getSupplierPayments } from "../src/controllers/supplier-payment.controller";
 import { getAllPaymentHistory } from "../src/controllers/debtPayment.controller";
 import { getDebtorsReport } from "../src/controllers/report.controller";
@@ -48,6 +55,42 @@ describe("branch-scoped queries never spread a bare branchId onto columnless mod
     const where = (prisma.stockTransfer.findFirst as any).mock.calls[0][0].where;
     expect(where.branchId).toBeUndefined();
     expect(where.OR).toEqual([{ fromBranchId: 7 }, { toBranchId: 7 }]);
+  });
+
+  it.each([
+    ["approve", approveStockTransfer],
+    ["reject", rejectStockTransfer],
+    ["complete", completeStockTransfer],
+  ])("%s only finds transfers involving the selected branch", async (_name, handler) => {
+    (prisma.stockTransfer.findFirst as any).mockResolvedValueOnce(null);
+    const req: any = {
+      params: { organizationId: "1", id: "5" },
+      selectedBranchId: 7,
+      user: { userId: "10" },
+    };
+    await handler(req, makeRes());
+
+    const where = (prisma.stockTransfer.findFirst as any).mock.calls[0][0].where;
+    expect(where.OR).toEqual([{ fromBranchId: 7 }, { toBranchId: 7 }]);
+  });
+
+  it("does not allow a branch-restricted user to create a transfer involving an unassigned branch", async () => {
+    const res = makeRes();
+    const req: any = {
+      params: { organizationId: "1" },
+      user: { userId: "10" },
+      branchScope: "LIMITED",
+      branchIds: [7],
+      body: {
+        fromBranchId: 7,
+        toBranchId: 8,
+        items: [{ productId: 1, quantity: 1 }],
+      },
+    };
+    await createStockTransfer(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(prisma.stockTransfer.create).not.toHaveBeenCalled();
   });
 
   it("getSupplierPayments filters through the purchaseOrder relation, not a top-level branchId", async () => {

@@ -165,8 +165,7 @@ async function main() {
         customerType: 'INDIVIDUAL',
       },
     })
-    // Match current walkInCustTin: 19 + 7-digit id
-    const walkTin = `19${String(walkin.id).padStart(7, '0')}`.slice(0, 9)
+    // B2C walk-in: no TIN and no purchase code (prcOrdCd is B2B-only).
 
     // Mint buyer-scoped pools. Do NOT share a single `used` set across buyers:
     // generateValidPurchaseCodes mutates the set with the full candidate space
@@ -200,8 +199,6 @@ async function main() {
       })
       return refreshed.map((r) => r.code)
     }
-
-    await ensureBuyerPool(walkTin, 5)
 
     const corpTin = '100000002'
     const corpPool = await ensureBuyerPool(corpTin, 5)

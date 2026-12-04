@@ -10,7 +10,6 @@ import { syncAllRraMasterData } from "../src/services/rra-master-data.service"
 import { syncProductToRra } from "../src/services/product-sync.service"
 import { initializeVsdcDevice } from "../src/services/vsdc-init.service"
 import { generateValidPurchaseCodes } from "../src/services/purchase-code.checksum"
-import { walkInCustTin } from "../src/services/rra-ebm.service"
 import { syncInsuranceToRra } from "../src/services/rra-branch-sync.service"
 
 dotenv.config()
@@ -120,14 +119,9 @@ async function main() {
     console.log(`  insurance ${c.name}: ${res.success ? "OK" : res.error}`)
   }
 
-  // 5) Top up purchase-code pools
-  const walkIn = await prisma.customer.findFirst({
-    where: { organizationId: org.id, name: { contains: "Walk-in" }, deletedAt: null },
-    select: { id: true },
-  })
+  // 5) Top up purchase-code pools (B2B buyers only — B2C walk-ins send no prcOrdCd)
   console.log("  topping up purchase codes…")
   await topUpCodes(org.id, org.TIN, "100000000", 30)
-  if (walkIn) await topUpCodes(org.id, org.TIN, walkInCustTin(walkIn.id), 40)
   await topUpCodes(org.id, org.TIN, "100000001", 10)
 
   console.log("Done.")

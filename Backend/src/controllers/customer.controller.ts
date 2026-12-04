@@ -7,7 +7,7 @@ import { validateCustomerRow } from "../services/import-validation.service"
 import { createPreviewSession, getPreviewSession, deletePreviewSession } from "../services/preview-session.service"
 import { prisma } from "../lib/prisma"
 import { getOrderBy } from "../utils/sorting"
-import { isValidCustomerPhone, isValidCustomerTin } from "../validations/customers.validation"
+import { isValidCustomerPhone, isValidCustomerTin, normalizeCustomerPhone } from "../validations/customers.validation"
 
 /**
  * Rejects a phone/TIN pair that's malformed or swapped before it ever reaches the database — this
@@ -213,7 +213,11 @@ export const createCustomer = async (req: BranchAuthRequest, res: Response) => {
     // TIN instead of a walk-in placeholder.
     const resolvedTin = TIN || tin || null
 
-    const contactError = validateCustomerContactFields(phone, resolvedTin)
+    // Canonicalise before validating/storing so `+2500…` / `00250…` data-entry slips are fixed
+    // once, not left to break the RRA VSDC custTin/custMblNo mapping at sale time.
+    const normalizedPhone = phone ? normalizeCustomerPhone(phone) : null
+
+    const contactError = validateCustomerContactFields(normalizedPhone, resolvedTin)
     if (contactError) {
       return res.status(400).json({ error: contactError })
     }
@@ -225,7 +229,7 @@ export const createCustomer = async (req: BranchAuthRequest, res: Response) => {
     const customer = await prisma.customer.create({
       data: {
         name,
-        phone: phone || null,
+        phone: normalizedPhone || null,
         email: email || null,
         address: address || null,
         custPrvncNm: custPrvncNm || null,
@@ -272,6 +276,10 @@ export const updateCustomer = async (req: BranchAuthRequest, res: Response) => {
 
     const updateData: any = { ...rest }
     if (type !== undefined) updateData.customerType = type
+    // Canonicalise a supplied phone (`+2500…` / `00250…`) and treat blank as "clear it".
+    if (updateData.phone !== undefined) {
+      updateData.phone = updateData.phone ? normalizeCustomerPhone(updateData.phone) || null : null
+    }
     if (TIN !== undefined) updateData.TIN = TIN
     else if (tin !== undefined) updateData.TIN = tin
     // A blank TIN means "no TIN on file", never a stored empty string.
@@ -384,7 +392,8 @@ export const bulkImportCustomers = async (req: BranchAuthRequest, res: Response)
       const row = data[i] as any
       try {
         const name = row.name || row.Name || row.NAME
-        const phone = row.phone || row.Phone || row.PHONE
+        const rawPhone = row.phone || row.Phone || row.PHONE
+        const phone = rawPhone ? normalizeCustomerPhone(String(rawPhone)) : ""
         const email = row.email || row.Email || row.EMAIL
         const type = row.type || row.Type || row.TYPE || row.customerType || row.CustomerType || "INDIVIDUAL"
         const address = row.address || row.Address || row.ADDRESS
@@ -395,6 +404,15 @@ export const bulkImportCustomers = async (req: BranchAuthRequest, res: Response)
             row: i + 2,
             data: row,
             error: "Missing required field: name",
+          })
+          continue
+        }
+
+        if (phone && !isValidCustomerPhone(phone)) {
+          errors.push({
+            row: i + 2,
+            data: row,
+            error: `Invalid phone number "${rawPhone}" — expected +2507XXXXXXXX, 07XXXXXXXX, or +<country code><digits>`,
           })
           continue
         }

@@ -506,43 +506,16 @@ export function resolveVsdcBuyerIdentity(
   return { custTin: tin ?? toVsdcCustTinMobile(phone), receiptCustTin: tin, receiptCustMblNo: phone };
 }
 
-/** Walk-in (no-TIN individual) buyer TIN for VSDC submission. */
-export function walkInCustTin(customerId: number): string {
-  const n = Math.max(1, Math.floor(Number(customerId) || 1));
-  return `19${String(n).padStart(7, '0')}`.slice(0, 9);
-}
-
 /**
- * The buyer TIN under which purchase codes are pooled/allocated for a sale: the stored customer TIN
- * when it is valid, otherwise the deterministic walk-in placeholder for individuals.
+ * The buyer TIN under which purchase codes are pooled/allocated for a sale.
+ *
+ * Purchase codes are a B2B requirement: the VSDC WAR only enforces `prcOrdCd` when `custTin` is a
+ * real 1/9-prefixed TIN. B2C walk-ins (no TIN, phone-only) therefore never get a code — the WAR
+ * clears/ignores it for them. Returns "" when the customer has no real TIN.
  */
 export function effectiveBuyerTin(sale: Pick<SaleWithRelations, 'id' | 'saleNumber' | 'customer'>): string {
   const stored = sale.customer?.TIN?.trim() ?? '';
-  if (isValidRraTin(stored)) return stored;
-  try {
-    return resolveCustTinForVsdc(sale);
-  } catch {
-    return stored;
-  }
-}
-
-/** Resolve the buyer TIN used to scope purchase-code pooling for a sale (see effectiveBuyerTin). */
-export function resolveCustTinForVsdc(sale: Pick<SaleWithRelations, 'id' | 'saleNumber' | 'customer'>): string {
-  const customerTin = sale.customer?.TIN?.trim() ?? '';
-  if (isValidRraTin(customerTin)) return customerTin;
-  const customerType = (sale.customer?.customerType ?? 'INDIVIDUAL').toUpperCase();
-  if (customerType !== 'INDIVIDUAL') {
-    throw new Error(
-      `Cannot fiscalize Sale ${sale.saleNumber ?? sale.id}: ${customerType} customer "${sale.customer?.name ?? '?'}" has no valid 9-digit RRA TIN. ` +
-      `Register the customer's real TIN (verify via /rra/customers/:tin) before submitting.`,
-    );
-  }
-  if (!sale.customer) {
-    throw new Error(
-      `Cannot fiscalize Sale ${sale.saleNumber ?? sale.id}: no customer on record and no valid TIN to submit.`,
-    );
-  }
-  return walkInCustTin(sale.customer.id);
+  return isValidRraTin(stored) ? stored : '';
 }
 
 /** Last-resort A/B/C/D rates when `/code/selectCodes` class 04 is not cached. */
@@ -740,12 +713,13 @@ export function buildRraSendReceiptPayload(
     invcNo,
     orgInvcNo: opts.orgInvcNo ?? 0,
     custTin,
-    // RRA purchase order code: verified live, the sandbox rejects a missing code with 881 and a
-    // fake one such as '000000' with 882 — so there is no placeholder fallback.
-    prcOrdCd: ((): string => {
+    // Purchase codes are mandatory only for B2B (a real 1/9-prefixed TIN). The VSDC WAR clears or
+    // ignores `prcOrdCd` for B2C (phone-only or blank custTin), so never send one there.
+    prcOrdCd: ((): string | null => {
+      if (!buyer.receiptCustTin) return null;
       const code = (sale.prcOrdCd ?? sale.customer?.prcOrdCd ?? '').trim();
       if (!code) {
-        throw new PurchaseCodeMissingError(sale.saleNumber ?? sale.id, custTin ?? '(buyer has no TIN/phone on record)');
+        throw new PurchaseCodeMissingError(sale.saleNumber ?? sale.id, buyer.receiptCustTin);
       }
       return code;
     })(),

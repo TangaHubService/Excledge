@@ -385,18 +385,21 @@ async function runEbmOutboxBatch(limit: number): Promise<{
     const tourismRate = await getTourismTaxRate(row.organizationId);
     const rateOpts = { taxRates, taxRateTourism: tourismRate };
 
-    // ── Auto-allocate an RRA purchase code when the sale has none on record ── The sandbox rejects
-    // every sale without a real single-use code (881/882).
+    // ── Auto-allocate an RRA purchase code when the sale has none on record ── Purchase codes are
+    // B2B-only: the VSDC WAR enforces `prcOrdCd` only when `custTin` is a real 1/9-prefixed TIN.
+    // B2C walk-ins (phone-only or no TIN) must not get one.
     if (row.operation === 'SALE') {
-      const needsCode = !(sale.prcOrdCd?.trim())
+      const buyerTin = effectiveBuyerTin(sale);
+      const needsCode = !!buyerTin
+        && !(sale.prcOrdCd?.trim())
         && !(sale.customer?.prcOrdCd?.trim());
-      logger.info(`[EBM-OUTBOX] row ${row.id}: SALE code check — needsCode=${needsCode}`);
+      logger.info(`[EBM-OUTBOX] row ${row.id}: SALE code check — buyerTin=${buyerTin || 'B2C'} needsCode=${needsCode}`);
       if (needsCode) {
         const allocated = await consumeAnyOrgPurchaseCode(
           row.organizationId,
           sale.id,
           prisma,
-          effectiveBuyerTin(sale) || undefined,
+          buyerTin,
         )
           ?? (sale.customer?.prcOrdCd ?? null);
         logger.info(`[EBM-OUTBOX] row ${row.id}: allocated purchase code = ${allocated ?? 'NONE (pool empty, no customer fallback)'}`);
@@ -521,17 +524,18 @@ async function runEbmOutboxBatch(limit: number): Promise<{
           failed += 1;
           continue;
         }
-        // A refund is a fresh fiscal document (new invcNo, salesSttsCd=05), so it needs its own
-        // unconsumed purchase code for the customer TIN — a code already consumed by the original
-        // sale is rejected (883), and a missing/invalid one is rejected (881/882).
+        // A refund is a fresh fiscal document (new invcNo, salesSttsCd=05), so a B2B refund needs
+        // its own unconsumed purchase code for the customer TIN — a code already consumed by the
+        // original sale is rejected (883), and a missing/invalid one is rejected (881/882).
+        // B2C refunds are exempt (the WAR ignores `prcOrdCd` without a real buyer TIN).
         const allocatedCode = (sale as SaleWithRelations & { prcOrdCd?: string | null }).prcOrdCd?.trim();
-        if (!allocatedCode) {
-          const refundCustTin = effectiveBuyerTin(sale);
+        const refundCustTin = effectiveBuyerTin(sale);
+        if (!allocatedCode && refundCustTin) {
           const refundCode = await consumeAnyOrgPurchaseCode(
             row.organizationId,
             sale.id,
             prisma,
-            refundCustTin || undefined,
+            refundCustTin,
           );
           if (refundCode) {
             await prisma.sale.update({ where: { id: sale.id }, data: { prcOrdCd: refundCode } });
@@ -603,13 +607,14 @@ async function runEbmOutboxBatch(limit: number): Promise<{
         const storedVoidInvcNo =
           Number.isInteger(voidState.voidInvcNo) && (voidState.voidInvcNo as number) > 0 ? (voidState.voidInvcNo as number) : null;
         const existingVoidCode = storedVoidInvcNo ? (sale as SaleWithRelations & { prcOrdCd?: string | null }).prcOrdCd?.trim() : '';
-        if (!existingVoidCode) {
-          const voidCustTin = effectiveBuyerTin(sale);
+        const voidCustTin = effectiveBuyerTin(sale);
+        // B2C cancellations need no purchase code (WAR ignores it without a real buyer TIN).
+        if (!existingVoidCode && voidCustTin) {
           const voidCode = await consumeAnyOrgPurchaseCode(
             row.organizationId,
             sale.id,
             prisma,
-            voidCustTin || undefined,
+            voidCustTin,
           );
           if (voidCode) {
             await prisma.sale.update({ where: { id: sale.id }, data: { prcOrdCd: voidCode } });
@@ -701,6 +706,9 @@ async function runEbmOutboxBatch(limit: number): Promise<{
         if (rawProbe && String(rawProbe.resultCd) === '924') break;
         const failMsg = result.error ?? 'VSDC gateway error';
         if (!/VSDC error (882|883):/.test(failMsg)) break;
+        // Purchase codes only exist for B2B buyers; a B2C document cannot fail on one.
+        const retryBuyerTin = effectiveBuyerTin(sale);
+        if (!retryBuyerTin) break;
 
         const usedCode = String(payload.prcOrdCd ?? (sale as SaleWithRelations & { prcOrdCd?: string | null }).prcOrdCd ?? '').trim();
         if (usedCode) {
@@ -716,7 +724,7 @@ async function runEbmOutboxBatch(limit: number): Promise<{
           row.organizationId,
           sale.id,
           prisma,
-          effectiveBuyerTin(sale) || undefined,
+          retryBuyerTin,
         );
         if (!freshCode) {
           logger.warn(`[EBM-OUTBOX] row ${row.id}: ${failMsg} — no fresh purchase code left to retry`);
