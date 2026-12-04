@@ -107,13 +107,14 @@ describe("checkMrc", () => {
 describe("resolveReportMrc precedence", () => {
   const org = { mrcNo: "ORG01000003", ebmSerialNo: "orgserial" }
 
-  it("prefers the configured device MRC over the VSDC-reported one", () => {
-    expect(resolveReportMrc({ mrcNo: "BRA01000001", ebmInitInfo: { mrcNo: "WIS01000999" }, ebmSerialNo: "excelwartest" }, org)).toBe("BRA01000001")
+  it("prefers the organization-wide MRC over a branch value and the VSDC-reported one", () => {
+    expect(resolveReportMrc({ mrcNo: "BRA01000001", ebmInitInfo: { mrcNo: "WIS01000999" }, ebmSerialNo: "excelwartest" }, org)).toBe("ORG01000003")
   })
 
-  it("falls back to ebmInitInfo.mrcNo, then org.mrcNo, then the legacy serials", () => {
-    expect(resolveReportMrc({ mrcNo: null, ebmInitInfo: { mrcNo: "WIS01000999" }, ebmSerialNo: "x" }, org)).toBe("WIS01000999")
-    expect(resolveReportMrc({ mrcNo: " ", ebmInitInfo: { mrcNo: "  " }, ebmSerialNo: "branchserial" }, org)).toBe("ORG01000003")
+  it("falls back to a legacy branch MRC, then ebmInitInfo.mrcNo, then the legacy serials", () => {
+    expect(resolveReportMrc({ mrcNo: "BRA01000001", ebmInitInfo: { mrcNo: "WIS01000999" }, ebmSerialNo: "clinic" }, { ebmSerialNo: "orgserial" })).toBe("BRA01000001")
+    expect(resolveReportMrc({ mrcNo: null, ebmInitInfo: { mrcNo: "WIS01000999" }, ebmSerialNo: "x" }, { ebmSerialNo: "orgserial" })).toBe("WIS01000999")
+    expect(resolveReportMrc({ mrcNo: " ", ebmInitInfo: { mrcNo: "  " }, ebmSerialNo: "branchserial" }, { mrcNo: "ORG01000003" })).toBe("ORG01000003")
     expect(resolveReportMrc({ ebmInitInfo: null, ebmSerialNo: "branchserial" }, { ebmSerialNo: "orgserial" })).toBe("branchserial")
     expect(resolveReportMrc(null, { ebmSerialNo: "orgserial" })).toBe("orgserial")
   })
@@ -125,9 +126,10 @@ describe("resolveReportMrc precedence", () => {
 })
 
 describe("configuredMrc / mrcMismatch", () => {
-  it("takes the branch MRC, then the org fallback", () => {
-    expect(configuredMrc({ mrcNo: "BRA01000001" }, { mrcNo: "ORG01000003" })).toBe("BRA01000001")
-    expect(configuredMrc({ mrcNo: "" }, { mrcNo: "ORG01000003" })).toBe("ORG01000003")
+  it("takes the organization-wide MRC, then a legacy branch value", () => {
+    expect(configuredMrc({ mrcNo: "BRA01000001" }, { mrcNo: "ORG01000003" })).toBe("ORG01000003")
+    expect(configuredMrc({ mrcNo: "BRA01000001" }, { mrcNo: "" })).toBe("BRA01000001")
+    expect(configuredMrc({ mrcNo: "" }, { mrcNo: null })).toBeNull()
     expect(configuredMrc(null, null)).toBeNull()
   })
 

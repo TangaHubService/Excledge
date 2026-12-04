@@ -170,7 +170,9 @@ export async function buildVsdcEnvelope(
       if (branch.bhfId) bhfId = branch.bhfId;
       if (branch.ebmDeviceId) sdcId = branch.ebmDeviceId;
       if (branch.ebmSerialNo) dvcSrlNo = branch.ebmSerialNo;
-      if (branch.mrcNo) mrcNo = branch.mrcNo;
+      // The MRC is configured once for the organization and applies to every branch; the
+      // branch-level value is only a legacy fallback.
+      if (!mrcNo && branch.mrcNo) mrcNo = branch.mrcNo;
       if (branch.vsdcUrl) vsdcUrl = branch.vsdcUrl.replace(/\/$/, '');
     }
   }

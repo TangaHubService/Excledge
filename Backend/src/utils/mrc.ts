@@ -79,27 +79,31 @@ function initInfoMrc(ebmInitInfo: unknown): string | null {
 
 const blankToNull = (v?: string | null): string | null => (v && v.trim() ? v.trim() : null);
 
-/** The MRC configured for a device (CIS spec Art. 3.2.1): branch first, then the org-level fallback. */
+/**
+ * The MRC configured for the organization (CIS spec Art. 3.2.1). It is configured once for the
+ * whole organization and applies to every branch; a branch-level value is only a legacy fallback
+ * for tenants that stored the MRC per branch before it moved to the organization.
+ */
 export function configuredMrc(
   branch?: { mrcNo?: string | null } | null,
   org?: { mrcNo?: string | null } | null,
 ): string | null {
-  return blankToNull(branch?.mrcNo) || blankToNull(org?.mrcNo);
+  return blankToNull(org?.mrcNo) || blankToNull(branch?.mrcNo);
 }
 
 /**
- * MRC to print on fiscal reports and unsigned receipts: the configured device MRC, then the value
- * VSDC reported at device init, then the legacy device serials for setups configured before MRC had
- * its own field.
+ * MRC to print on fiscal reports and unsigned receipts: the organization-wide configured MRC,
+ * then a legacy branch-level value, then the value VSDC reported at device init, then the legacy
+ * device serials for setups configured before MRC had its own field.
  */
 export function resolveReportMrc(
   branch?: { mrcNo?: string | null; ebmInitInfo?: unknown; ebmSerialNo?: string | null } | null,
   org?: { mrcNo?: string | null; ebmSerialNo?: string | null } | null,
 ): string | null {
   return (
+    blankToNull(org?.mrcNo) ||
     blankToNull(branch?.mrcNo) ||
     initInfoMrc(branch?.ebmInitInfo) ||
-    blankToNull(org?.mrcNo) ||
     blankToNull(branch?.ebmSerialNo) ||
     blankToNull(org?.ebmSerialNo) ||
     null

@@ -16,6 +16,7 @@ import {
   getBranchUsers,
 } from '../services/branch.service';
 import { auditLogger } from '../utils/auditLogger';
+import { getMainBranchId } from '../services/vsdc-branch.service';
 
 /** Get all branches for an organization */
 export const getBranchesController = async (req: AuthRequest, res: Response) => {
@@ -136,11 +137,17 @@ export const updateBranchController = async (req: AuthRequest, res: Response) =>
 
     // CIS spec Art. 3.2.1: the device MRC is BBBCCNNNNNN (11 chars).
     // Relaxed in sandbox/mock for RRA test-issued codes.
-    const existing = await prisma.branch.findFirst({
-      where: { id: branchId, organizationId },
-      select: { mrcNo: true },
-    });
-    const mrc = checkMrc(mrcNo, { current: [existing?.mrcNo] });
+    const [existing, org] = await Promise.all([
+      prisma.branch.findFirst({
+        where: { id: branchId, organizationId },
+        select: { mrcNo: true },
+      }),
+      prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { mrcNo: true },
+      }),
+    ]);
+    const mrc = checkMrc(mrcNo, { current: [existing?.mrcNo, org?.mrcNo] });
     if (!mrc.ok) {
       return res.status(400).json({ error: mrc.error, code: mrc.code });
     }
@@ -159,6 +166,16 @@ export const updateBranchController = async (req: AuthRequest, res: Response) =>
       mrcNo: mrc.value,
       vsdcUrl: vsdcUrl === undefined ? undefined : vsdcUrl,
     });
+
+    // The EBM page configures the organization's one MRC on the main branch. Mirror it onto the
+    // organization so the same value is authoritative for every branch (including the East branch
+    // and any branch created later) instead of printing a stale per-branch value.
+    if (mrc.value !== undefined && (await getMainBranchId(organizationId)) === branchId) {
+      await prisma.organization.update({
+        where: { id: organizationId },
+        data: { mrcNo: mrc.value },
+      });
+    }
 
     await auditLogger.system(req, {
       type: 'BRANCH_UPDATE',

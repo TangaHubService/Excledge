@@ -33,7 +33,7 @@ export async function getOrganizationSettings(
     }),
     prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { vatRegistered: true, TIN: true, ebmDeviceId: true },
+      select: { vatRegistered: true, TIN: true, ebmDeviceId: true, mrcNo: true },
     }),
     getMainBranchId(organizationId).then((id) => (id == null ? null : prisma.branch.findUnique({
       where: { id },
@@ -145,7 +145,7 @@ export async function upsertOrganizationSettings(
 
   const org = await prisma.organization.findUnique({
     where: { id: organizationId },
-    select: { vatRegistered: true, TIN: true, ebmDeviceId: true },
+    select: { vatRegistered: true, TIN: true, ebmDeviceId: true, mrcNo: true },
   });
 
   const mainId = await getMainBranchId(organizationId);
@@ -167,8 +167,11 @@ function toTypedSettings(row: {
   sidebarConfig: Prisma.JsonValue;
   featureFlags: Prisma.JsonValue;
   preferences: Prisma.JsonValue;
-} | null, vatRegistered: boolean, org?: { TIN?: string | null; ebmDeviceId?: string | null }, branch?: { bhfId?: string | null; ebmSerialNo?: string | null; mrcNo?: string | null }): IOrganizationSettings {
-  if (!row) return { ...DEFAULT_SETTINGS, vatRegistered, ebmConfig: { tin: org?.TIN ?? "", bhfId: branch?.bhfId ?? "", dvcSrlNo: branch?.ebmSerialNo ?? "", mrcNo: branch?.mrcNo ?? "", ebmDeviceId: org?.ebmDeviceId ?? "" } };
+} | null, vatRegistered: boolean, org?: { TIN?: string | null; ebmDeviceId?: string | null; mrcNo?: string | null }, branch?: { bhfId?: string | null; ebmSerialNo?: string | null; mrcNo?: string | null }): IOrganizationSettings {
+  // The MRC is organization-wide: the organization value wins, and the main branch's copy is only
+  // a legacy fallback for tenants configured before it moved to the organization.
+  const mrcNo = org?.mrcNo?.trim() || branch?.mrcNo?.trim() || "";
+  if (!row) return { ...DEFAULT_SETTINGS, vatRegistered, ebmConfig: { tin: org?.TIN ?? "", bhfId: branch?.bhfId ?? "", dvcSrlNo: branch?.ebmSerialNo ?? "", mrcNo, ebmDeviceId: org?.ebmDeviceId ?? "" } };
 
   return {
     sidebarConfig: withDefaults<ISidebarConfig>(DEFAULT_SETTINGS.sidebarConfig, row.sidebarConfig),
@@ -179,7 +182,7 @@ function toTypedSettings(row: {
       tin: org?.TIN ?? "",
       bhfId: branch?.bhfId ?? "",
       dvcSrlNo: branch?.ebmSerialNo ?? "",
-      mrcNo: branch?.mrcNo ?? "",
+      mrcNo,
       ebmDeviceId: org?.ebmDeviceId ?? "",
     },
   };

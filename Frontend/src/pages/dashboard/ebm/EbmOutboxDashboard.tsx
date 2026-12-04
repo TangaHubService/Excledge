@@ -98,6 +98,10 @@ function EbmCredentialsCard() {
         const tin = (org?.TIN ?? org?.tin ?? '').trim();
         setOrgTin(tin);
         setSavedTin(tin);
+        // The organization holds the one MRC used on every receipt from every branch. Fall back to
+        // the main branch's copy only for tenants configured before the MRC moved to the org.
+        const orgMrc = (org?.mrcNo ?? '').trim();
+        if (orgMrc) setForm((prev) => ({ ...prev, mrcNo: orgMrc }));
       } catch (e) {
         console.error('Failed to load organization for EBM config', e);
       }
@@ -199,7 +203,8 @@ function EbmCredentialsCard() {
         </CardTitle>
         <CardDescription className="text-sm">
           One configuration for the whole organization. It is kept on the main branch, and every other
-          branch sells, buys and reports under it. Purchases and imports are received on the main branch.
+          branch sells, buys and reports under it. The MRC is configured once here and applies to every
+          branch. Purchases and imports are received on the main branch.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-5 pt-2 space-y-4">
@@ -254,17 +259,19 @@ function EbmCredentialsCard() {
           </div>
 
           <div className="space-y-1.5">
-            <Label>MRC (Machine Registration Code)</Label>
+            <Label>MRC (Machine Registration Code) — all branches</Label>
             <Input
               value={form.mrcNo ?? ''}
               onChange={(e) => set('mrcNo', e.target.value.toUpperCase())}
-              placeholder="e.g. WIS01029467"
+              placeholder="e.g. EXCELEGDE26"
               minLength={11}
               maxLength={11}
               className="font-mono"
             />
             <p className="text-xs text-muted-foreground">
-              Exactly 11 characters ({(form.mrcNo ?? '').trim().length}/11): BBBCCNNNNNN — 3 developer + 2 certificate characters, then a 6-digit serial. Printed on every receipt.
+              Set once for the whole organization and printed on every receipt from every branch.
+              Exactly 11 characters ({(form.mrcNo ?? '').trim().length}/11): BBBCCNNNNNN — 3 developer + 2
+              certificate characters, then a 6-digit serial.
             </p>
           </div>
 

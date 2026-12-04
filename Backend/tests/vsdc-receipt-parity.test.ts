@@ -10,7 +10,7 @@ type Row = Record<string, any>
 const db: { sales: Map<number, Row> } = { sales: new Map() }
 let catalogRates: [number, number, number, number] = [0, 18, 0, 0]
 
-const device = vi.hoisted(() => ({ mrcNo: null as string | null }))
+const device = vi.hoisted(() => ({ mrcNo: null as string | null, orgMrcNo: null as string | null }))
 
 vi.mock("../src/lib/prisma", () => ({
   prisma: new Proxy({}, {
@@ -21,7 +21,7 @@ vi.mock("../src/lib/prisma", () => ({
         organization: {
           findUnique: vi.fn(async () => ({
             name: "Test Seller Ltd", avatar: null, address: "KG 123 St, Kigali", phone: "+250788000000", email: null,
-            TIN: "999945560", VRN: null, currency: "RWF", ebmDeviceId: "TESTSDC-CONFIGURED", ebmSerialNo: "TESTMRC-CONFIGURED",
+            TIN: "999945560", VRN: null, currency: "RWF", ebmDeviceId: "TESTSDC-CONFIGURED", ebmSerialNo: "TESTMRC-CONFIGURED", mrcNo: device.orgMrcNo,
           })),
         },
         branch: {
@@ -175,6 +175,7 @@ async function renderedTexts(payload: RenderInvoicePayload): Promise<Record<stri
 
 beforeEach(() => {
   device.mrcNo = null
+  device.orgMrcNo = null
   db.sales.clear()
   catalogRates = [0, 18, 0, 0]
 })
@@ -297,6 +298,19 @@ describe("device MRC (CIS spec Art. 3.2.1)", () => {
       expect(t[fmt]).not.toContain("TESTWIS0102946")
     }
     expect(vsdcPrintedTextErrors(t["80mm"], p, record)).toEqual([])
+  })
+
+  it("uses the organization-wide MRC for every branch, overriding a legacy per-branch value", async () => {
+    device.orgMrcNo = "ORG01000123"
+    device.mrcNo = "BRA01000456"
+    fiscalizeAll()
+    const p = (await composeInvoicePayload(req(68)))!
+    expect(p.sdcInformation.mrcNo).toBe("ORG01000123")
+    const t = await renderedTexts(p)
+    for (const fmt of ["80mm", "A4", "A5", "html"]) {
+      expect(t[fmt]).toContain("ORG01000123")
+      expect(t[fmt]).not.toContain("BRA01000456")
+    }
   })
 
   it("falls back to the MRC VSDC returned when the device has none configured", async () => {

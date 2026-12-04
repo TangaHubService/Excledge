@@ -196,11 +196,6 @@ export function OrganizationConfig() {
     const handleOrgSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!organization || !isAuthorized) return;
-        const mrc = (organization.mrcNo ?? '').trim();
-        if (mrc && !/^[A-Za-z0-9]{11}$/.test(mrc)) {
-            toast.error(t('companySettings.mrcInvalid'));
-            return;
-        }
 
         if (savedVatRegistered === false && organization.vatRegistered === true) {
             setVatSwitchConfirmOpen(true);
@@ -214,7 +209,10 @@ export function OrganizationConfig() {
         if (!organization) return;
         setIsSavingOrg(true);
         try {
-            const response = await apiClient.updateOrganization(organization);
+            // The MRC is configured only on the EBM page; never write it back from this general
+            // company form (a stale value must not overwrite the organization-wide setting).
+            const { mrcNo: _mrcNo, ...organizationPatch } = organization;
+            const response = await apiClient.updateOrganization(organizationPatch);
             setSavedVatRegistered(organization.vatRegistered);
             updateGlobalOrg(organization as any);
             toast.success(response.message || t('companySettings.updateSuccess'));
@@ -361,7 +359,13 @@ export function OrganizationConfig() {
 
         setIsSavingSettings(true);
         try {
-            const response = await apiClient.updateOrganizationSettings(orgId, settings);
+            // RRA/VSDC fields (TIN, bhfId, serial, MRC) are configured only on the EBM page. Send
+            // just the workspace settings so a stale snapshot cannot rewrite the organization MRC.
+            const response = await apiClient.updateOrganizationSettings(orgId, {
+                sidebarConfig: settings.sidebarConfig,
+                featureFlags: settings.featureFlags,
+                preferences: settings.preferences,
+            });
             if (response?.settings) {
                 setSettings(response.settings);
             }
