@@ -9,8 +9,8 @@ import { VsdcStatusBanner } from "../components/VsdcStatusBanner";
 import { AppShellSkeleton } from "../components/ui/app-shell-skeleton";
 import { useOrganization } from "../context/OrganizationContext";
 import { useAuth } from "../context/AuthContext";
-import { ToastContainer } from "react-toastify";
 import 'react-toastify/dist/ReactToastify.css';
+import FullscreenAwareToastContainer from "../components/ui/fullscreen-toast-container";
 import { cn } from "../lib/utils";
 
 import { GlobalSearchModal } from "../components/dashboard/GlobalSearchModal";
@@ -114,8 +114,8 @@ export function DashboardLayout() {
           onClose={() => setSearchOpen(false)}
         />
 
-        {/* Toast container — rendered above the scrollable content */}
-        <ToastContainer
+        {/* Toast container — follows the full-screen element so POS toasts stay visible */}
+        <FullscreenAwareToastContainer
           position="top-right"
           autoClose={3000}
           hideProgressBar={false}
