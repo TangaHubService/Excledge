@@ -890,6 +890,8 @@
         },
         "offlineMode": "Kwa sasa hauko mtandaoni. Mauzo yatawekwa foleni na kusawazishwa mtandao utakaporejea.",
         "offlineQueued": "Nje ya mtandao: Mauzo yamewekwa foleni na yatasawazishwa ukiwa mtandaoni.",
+        "offlineNeedsConnection": "Malipo, marejesho, mabadiliko ya hesabu, ripoti na uthibitisho wa RRA/VSDC vinahitaji muunganisho.",
+        "proformaNeedsConnection": "Kuunda nukuu (quote) kunahitaji muunganisho.",
         "syncComplete": "Mauzo ya nje ya mtandao yamesawazishwa.",
         "fiscalPending": "Inaridhi inathibitishwa na ofisi ya kodi…",
         "fiscalFailed": "Mauzo yamehifadhiwa, lakini ofisi ya kodi bado haijaidhinisha risiti hii. Bado unaweza kuchapisha au kushiriki nakala — itawekwa alama kuwa haijaidhinishwa. Fungua Mauzo na ujaribu tena unapokuwa na muunganisho.",

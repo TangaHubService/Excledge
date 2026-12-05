@@ -704,6 +704,8 @@ export default function SalesForm() {
       ])
       const all = productsFromInventoryResponse(productsData).filter(p => isSellable(p, trainingMode))
       setProducts(all)
+      // Keep the last online catalogue so an installed app can still sell after a reload offline.
+      offlineQueue.saveProducts(all)
       setDisplayedCount(30)
       const allCustomers = customersData.customers || []
       setCustomers(allCustomers)
@@ -1088,7 +1090,9 @@ export default function SalesForm() {
       setIsPaymentModalOpen(false)
 
       const res = await apiClient.getProducts({ page: 1, limit: 10000, search: '', branchId: selectedBranchId })
-      setProducts(productsFromInventoryResponse(res).filter(p => isSellable(p, trainingMode)))
+      const refreshed = productsFromInventoryResponse(res).filter(p => isSellable(p, trainingMode))
+      setProducts(refreshed)
+      offlineQueue.saveProducts(refreshed)
     } catch (error: any) {
       const msg = error?.response?.data?.error || error?.response?.data?.message || error?.response?.data?.errors?.[0]?.message || error?.message || ''
       toastError(error?.response?.data?.errors?.[0]?.message ? { ...error, message: msg } : error, t('pos.paymentError'))
@@ -1110,6 +1114,12 @@ export default function SalesForm() {
     if (cart.length === 0) { toast.error(t('pos.noItemsInCart')); return }
     if (!selectedCustomer) { toast.error(t('pos.selectCustomer')); return }
     if (discountLimitError) { toast.error(discountLimitError); return }
+    // Only a sale can be queued offline; a quote still needs the server to allocate numbers and
+    // call VSDC, so it is disabled until the connection returns.
+    if (!isOnline) {
+      toast.error(t('pos.proformaNeedsConnection') || 'Creating a quote needs a connection.')
+      return
+    }
 
     try {
       setIsSubmitting(true)
@@ -1168,7 +1178,7 @@ export default function SalesForm() {
     } finally {
       setIsSubmitting(false)
     }
-  }, [cart, selectedCustomer, selectedCustomerObj, total, t, selectedBranchId, discountLimitError])
+  }, [cart, selectedCustomer, selectedCustomerObj, total, t, selectedBranchId, discountLimitError, isOnline])
 
   // ── Success modal actions ──────────────────────────────────────────────────
 
@@ -1277,9 +1287,15 @@ export default function SalesForm() {
     <>
       {/* Offline banner */}
       {!isOnline && (
-        <div className="fixed top-14 inset-x-0 z-40 flex items-center justify-center gap-2 bg-amber-500 px-4 py-2 text-sm font-medium text-white">
-          <WifiOff className="h-4 w-4 flex-shrink-0" />
-          {t('pos.offlineMode') || 'You are offline. Sales will be queued and synced when connection is restored.'}
+        <div className="fixed top-14 inset-x-0 z-40 flex flex-col items-center justify-center gap-0.5 bg-amber-500 px-4 py-2 text-center text-sm font-medium text-white">
+          <span className="flex items-center gap-2">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            {t('pos.offlineMode') || 'You are offline. Sales will be queued and synced when connection is restored.'}
+            {offlineQueue.count() > 0 && ` (${offlineQueue.count()} queued)`}
+          </span>
+          <span className="text-[11px] font-normal text-white/90">
+            {t('pos.offlineNeedsConnection') || 'Payments, refunds, inventory changes, reports and RRA/VSDC fiscalization need a connection.'}
+          </span>
         </div>
       )}
       {isOnline && trainingMode && (

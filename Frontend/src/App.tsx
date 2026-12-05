@@ -17,6 +17,7 @@ import { BranchProvider } from "./context/BranchContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import SelectOrganization from "./pages/auth/SelectOrganization";
 import { ToastProvider, ToastViewport } from "./components/ui/toast";
+import PwaUpdatePrompt from "./components/pwa/PwaUpdatePrompt";
 import LowStock from "./pages/dashboard/inventory/LowStock";
 import ExpiringProducts from "./pages/dashboard/inventory/ExpiringProducts";
 import ExpiredProduct from "./pages/dashboard/inventory/ExpiredProduct";
@@ -187,6 +188,9 @@ function App() {
                       } />
                     </Route>
                   </Routes>
+                  {/* Registers the service worker on every route (login included) and shows the
+                      discreet update prompt. It never reloads without the operator confirming. */}
+                  <PwaUpdatePrompt />
                   <ToastProvider>
                     <ToastViewport />
                   </ToastProvider>

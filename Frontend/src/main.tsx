@@ -6,8 +6,12 @@ import './index.css';
 import './i18n'; // Initialize i18n
 import { ThemeProvider } from './context/ThemeContext.tsx';
 import 'react-toastify/dist/ReactToastify.css';
+import { initPwaInstallCapture } from './lib/pwaInstall';
 
 import ErrorBoundary from './components/common/ErrorBoundary';
+
+// Capture `beforeinstallprompt` before React mounts — the browser fires it early.
+initPwaInstallCapture();
 
 // Create a client
 const queryClient = new QueryClient();

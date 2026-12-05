@@ -20,6 +20,7 @@ import { useOrganization } from "../context/OrganizationContext";
 import { useTranslation } from 'react-i18next';
 import { cn } from "../lib/utils";
 import { VsdcPresenceIndicator } from "./VsdcPresenceIndicator";
+import InstallAppButton from "./pwa/InstallAppButton";
 
 /* ─── Types ─────────────────────────────────────────── */
 
@@ -122,6 +123,8 @@ export function Header({ onMenuClick, onOpenSearch }: HeaderProps) {
         {isSystemOwner() && organization && (
           <OrganizationSwitcher toolbar />
         )}
+
+        <InstallAppButton />
 
         <div className="hidden items-center gap-1.5 sm:flex">
           <VsdcPresenceIndicator />

@@ -11,6 +11,7 @@ import { useOrganization } from "../context/OrganizationContext";
 import { useAuth } from "../context/AuthContext";
 import 'react-toastify/dist/ReactToastify.css';
 import FullscreenAwareToastContainer from "../components/ui/fullscreen-toast-container";
+import OfflineBanner from "../components/pwa/OfflineBanner";
 import { cn } from "../lib/utils";
 
 import { GlobalSearchModal } from "../components/dashboard/GlobalSearchModal";
@@ -109,6 +110,7 @@ export function DashboardLayout() {
           onMenuClick={() => setSidebarOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
         />
+        <OfflineBanner />
         <GlobalSearchModal
           isOpen={searchOpen}
           onClose={() => setSearchOpen(false)}

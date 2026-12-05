@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ToastContainer, type ToastContainerProps } from 'react-toastify'
+import { useFullscreenElement } from '../../hooks/useFullscreenElement'
 
 /**
  * Toasts normally render in the page next to the dashboard layout. While an element is in
@@ -9,23 +9,7 @@ import { ToastContainer, type ToastContainerProps } from 'react-toastify'
  * offline sync notices and the rest visible on a full-screen POS.
  */
 export default function FullscreenAwareToastContainer(props: ToastContainerProps) {
-  const [fullscreenElement, setFullscreenElement] = useState<HTMLElement | null>(null)
-
-  useEffect(() => {
-    const sync = () => {
-      const element = document.fullscreenElement
-      setFullscreenElement(element instanceof HTMLElement ? element : null)
-    }
-
-    sync()
-    document.addEventListener('fullscreenchange', sync)
-    // Older Safari fires the prefixed event.
-    document.addEventListener('webkitfullscreenchange', sync)
-    return () => {
-      document.removeEventListener('fullscreenchange', sync)
-      document.removeEventListener('webkitfullscreenchange', sync)
-    }
-  }, [])
+  const fullscreenElement = useFullscreenElement()
 
   const container = (
     <ToastContainer

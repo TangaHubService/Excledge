@@ -938,6 +938,8 @@
         "searchError": "Failed to search products",
         "offlineMode": "You are currently offline. Sales will be queued and synced when connection is restored.",
         "offlineQueued": "Offline: Sale has been queued and will sync when online.",
+        "offlineNeedsConnection": "Payments, refunds, inventory changes, reports and RRA/VSDC fiscalization need a connection.",
+        "proformaNeedsConnection": "Creating a quote needs a connection.",
         "syncingSales": "Syncing {{count}} offline sales...",
         "syncComplete": "Offline sales synchronized.",
         "stillFiscalizing": "RRA is still confirming this sale. Wait a moment, then try again.",

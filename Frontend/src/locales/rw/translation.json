@@ -891,6 +891,8 @@
         },
         "offlineMode": "Kuri ubu ntabwo uri kuri interineti. Igurisha rizabikwa mu murongo kandi rihuzwe iyo interineti isubiye.",
         "offlineQueued": "Nta interineti: Igurisha ryabitswe mu murongo kandi rizahuzwa iyo interineti isubiye.",
+        "offlineNeedsConnection": "Kwishyura, gusubiza, guhindura ibarura, raporo no kwemeza RRA/VSDC bisaba interineti.",
+        "proformaNeedsConnection": "Gukora devis bisaba interineti.",
         "syncComplete": "Igurisha ryakozwe nta interineti ryahujwe.",
         "fiscalPending": "Turimo kwemeza iyi reçipiti ku buyobozi bw'imisoro…",
         "fiscalFailed": "Igurisha ryabitswe, ariko ubuyobozi bw'imisoro ntabwo bwemeje iyi reçipiti. Urashobora gukomeza gucapa cyangwa gusangiza kopi — izagaragazwa ko itemewe. Fungura Igurisha hanyuma ugerageze nanone iyo interineti ikora.",
