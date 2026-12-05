@@ -18,6 +18,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import SelectOrganization from "./pages/auth/SelectOrganization";
 import { ToastProvider, ToastViewport } from "./components/ui/toast";
 import PwaUpdatePrompt from "./components/pwa/PwaUpdatePrompt";
+import InstallPromptBanner from "./components/pwa/InstallPromptBanner";
 import LowStock from "./pages/dashboard/inventory/LowStock";
 import ExpiringProducts from "./pages/dashboard/inventory/ExpiringProducts";
 import ExpiredProduct from "./pages/dashboard/inventory/ExpiredProduct";
@@ -191,6 +192,8 @@ function App() {
                   {/* Registers the service worker on every route (login included) and shows the
                       discreet update prompt. It never reloads without the operator confirming. */}
                   <PwaUpdatePrompt />
+                  {/* Discreet "Install Excledge" suggestion on load; hidden when installed/unsupported. */}
+                  <InstallPromptBanner />
                   <ToastProvider>
                     <ToastViewport />
                   </ToastProvider>

@@ -50,3 +50,21 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
   emit()
   return choice.outcome
 }
+
+/** App is already running as an installed standalone PWA. */
+export function isStandalone(): boolean {
+  if (typeof window === 'undefined') return false
+  const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean }
+  return window.matchMedia('(display-mode: standalone)').matches
+    || navigatorWithStandalone.standalone === true
+}
+
+/** iOS/iPadOS Safari (no `beforeinstallprompt`; manual Add to Home Screen). */
+export function isIosSafari(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  const iosDevice = /iphone|ipad|ipod/i.test(ua)
+    // iPadOS 13+ reports a desktop Safari user agent.
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return iosDevice
+}

@@ -7,24 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog'
-import { getInstallPrompt, promptInstall, subscribeInstallPrompt } from '../../lib/pwaInstall'
+import { getInstallPrompt, isIosSafari, isStandalone, promptInstall, subscribeInstallPrompt } from '../../lib/pwaInstall'
 import { cn } from '../../lib/utils'
-
-function isStandalone(): boolean {
-  if (typeof window === 'undefined') return false
-  const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean }
-  return window.matchMedia('(display-mode: standalone)').matches
-    || navigatorWithStandalone.standalone === true
-}
-
-function isIosSafari(): boolean {
-  if (typeof navigator === 'undefined') return false
-  const ua = navigator.userAgent
-  const iosDevice = /iphone|ipad|ipod/i.test(ua)
-    // iPadOS 13+ reports a desktop Safari user agent.
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return iosDevice
-}
 
 /**
  * Shows an install action when the browser can install the app, and Add to Home Screen steps on
