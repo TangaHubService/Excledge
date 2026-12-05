@@ -1707,25 +1707,27 @@ export default function SalesForm() {
             </button>
           </div>
         </div>
+
+        {/* Payment modal lives inside the POS shell so it is visible while the shell is full
+            screen (the browser hides everything outside the full-screen element). */}
+        {isPaymentModalOpen && (
+          <PaymentModal
+            isOpen={isPaymentModalOpen}
+            onClose={() => setIsPaymentModalOpen(false)}
+            totalAmount={total}
+            onProcessPayment={handleProcessPayment}
+            isProcessing={isSubmitting}
+            purchaseCode={purchaseCodeConfig}
+          />
+        )}
       </div>
 
-      {/* Modals */}
+      {/* Modals that portal themselves (the portal follows the full-screen element). */}
       <AddCustomerDrawer
         isOpen={isAddCustomerOpen}
         onOpenChange={setIsAddCustomerOpen}
         onCustomerAdded={handleCustomerAdded}
       />
-
-      {isPaymentModalOpen && (
-        <PaymentModal
-          isOpen={isPaymentModalOpen}
-          onClose={() => setIsPaymentModalOpen(false)}
-          totalAmount={total}
-          onProcessPayment={handleProcessPayment}
-          isProcessing={isSubmitting}
-          purchaseCode={purchaseCodeConfig}
-        />
-      )}
 
       <SaleSuccessModal
         isOpen={isSuccessOpen}

@@ -59,6 +59,18 @@ const statusStyle: Record<string, string> = {
   PARTIALLY_REFUNDED:'bg-violet-500/10 text-violet-600 dark:text-violet-400',
 };
 
+/** Receipt labels that are refund documents in their own right. */
+const REFUND_LABELS = new Set(['NR', 'TR']);
+const RECEIPT_LABELS: Record<string, string> = {
+  NS: 'Normal sale',
+  NR: 'Refund',
+  TS: 'Training sale',
+  TR: 'Training refund',
+  PS: 'Proforma',
+  CS: 'Sale copy',
+  CR: 'Refund copy',
+};
+
 // ── types ─────────────────────────────────────────────────────────────────────
 
 type Sale = {
@@ -66,6 +78,8 @@ type Sale = {
   saleNumber: string;
   invoiceNumber?: string;
   rcptLabel?: string | null;
+  /** Set on a refund row: the normal sale this refund was issued against. */
+  originalSaleId?: number | null;
   isProforma?: boolean;
   proformaSourceId?: number | null;
   convertedSale?: { id: string | number; invoiceNumber?: string | null; saleNumber?: string | null } | null;
@@ -674,6 +688,22 @@ export default function SalesPage() {
                 const paid = parseFloat(sale.cashAmount) + parseFloat(sale.insuranceAmount);
                 const debt = parseFloat(sale.debtAmount);
                 const vat = parseFloat(sale.vatAmount ?? '0');
+                const receiptLabel = String(sale.rcptLabel ?? '').toUpperCase();
+                const isRefundDoc = REFUND_LABELS.has(receiptLabel)
+                  || (sale.originalSaleId != null && Number(sale.totalAmount) < 0);
+                // A normal sale that was later refunded stays a normal sale; only the refund
+                // document itself is marked as a refund.
+                const statusLabel = isRefundDoc
+                  ? 'Refund'
+                  : sale.status === 'REFUNDED' || sale.status === 'PARTIALLY_REFUNDED'
+                    ? 'Completed'
+                    : sale.status.charAt(0) + sale.status.slice(1).toLowerCase().replace('_', ' ');
+                const statusClass = isRefundDoc
+                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                  : statusStyle[sale.status] ?? 'bg-muted text-muted-foreground';
+                const refundMark = !isRefundDoc && (sale.status === 'REFUNDED' || sale.status === 'PARTIALLY_REFUNDED')
+                  ? (sale.status === 'PARTIALLY_REFUNDED' ? 'Partially refunded' : 'Refunded')
+                  : null;
 
                 return (
                   <TableRow
@@ -748,22 +778,32 @@ export default function SalesPage() {
 
                     {/* Status */}
                     <TableCell className="py-3">
-                      <StatusPill className={statusStyle[sale.status] ?? 'bg-muted text-muted-foreground'}>
-                        {sale.status.charAt(0) + sale.status.slice(1).toLowerCase().replace('_', ' ')}
+                      <StatusPill className={statusClass}>
+                        {statusLabel}
                       </StatusPill>
+                      {refundMark && (
+                        <span className="ml-1.5 inline-flex whitespace-nowrap rounded bg-violet-500/10 px-1.5 py-px text-[10px] font-semibold text-violet-600 dark:text-violet-400">
+                          {refundMark}
+                        </span>
+                      )}
                     </TableCell>
 
                     {/* Receipt Type (RcptLabel) */}
                     <TableCell className="whitespace-nowrap py-3">
                       {sale.rcptLabel ? (
-                        <span className={cn(
-                          'inline-flex items-center rounded border px-1.5 py-px font-mono text-[10px] font-semibold',
-                          (sale as any).rcptLabel === 'CS' || (sale as any).rcptLabel === 'CR' ? 'border-primary/30 text-primary' :
-                          (sale as any).rcptLabel === 'PS' ? 'border-warning/40 text-warning' :
-                          (sale as any).rcptLabel === 'TS' || (sale as any).rcptLabel === 'TR' ? 'border-violet-500/40 text-violet-600 dark:text-violet-400' :
-                          'border-border text-muted-foreground',
-                        )}>
-                          {(sale as any).rcptLabel}
+                        <span
+                          title={`${receiptLabel} — ${RECEIPT_LABELS[receiptLabel] ?? receiptLabel}`}
+                          className={cn(
+                            'inline-flex items-center rounded border px-1.5 py-px text-[10px] font-semibold',
+                            receiptLabel === 'CS' || receiptLabel === 'CR' ? 'border-primary/30 text-primary' :
+                            receiptLabel === 'PS' ? 'border-warning/40 text-warning' :
+                            receiptLabel === 'TS' || receiptLabel === 'TR' ? 'border-violet-500/40 text-violet-600 dark:text-violet-400' :
+                            receiptLabel === 'NR' ? 'border-violet-500/40 text-violet-600 dark:text-violet-400' :
+                            receiptLabel === 'NS' ? 'border-success/40 text-success' :
+                            'border-border text-muted-foreground',
+                          )}
+                        >
+                          {RECEIPT_LABELS[receiptLabel] ?? receiptLabel}
                         </span>
                       ) : (
                         <span className="text-sm text-muted-foreground/50">—</span>

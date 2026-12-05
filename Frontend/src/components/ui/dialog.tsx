@@ -18,10 +18,28 @@ function DialogTrigger({
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 }
 
+/**
+ * When an element is full screen, everything outside it is hidden by the browser. Any dialog that
+ * defaults to `document.body` would be invisible, so render it inside the full-screen element
+ * instead (e.g. the POS success modal while the POS is full screen).
+ */
+function fullscreenPortalContainer(): HTMLElement | undefined {
+  if (typeof document === "undefined") return undefined
+  const element = document.fullscreenElement
+  return element instanceof HTMLElement ? element : undefined
+}
+
 function DialogPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  return (
+    <DialogPrimitive.Portal
+      data-slot="dialog-portal"
+      container={container ?? fullscreenPortalContainer()}
+      {...props}
+    />
+  )
 }
 
 function DialogClose({

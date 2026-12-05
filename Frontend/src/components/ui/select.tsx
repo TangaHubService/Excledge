@@ -50,6 +50,13 @@ function SelectTrigger({
   )
 }
 
+/** Keep dropdowns visible when a dialog/drawer lives inside a full-screen element. */
+function fullscreenPortalContainer(): HTMLElement | undefined {
+  if (typeof document === 'undefined') return undefined
+  const element = document.fullscreenElement
+  return element instanceof HTMLElement ? element : undefined
+}
+
 function SelectContent({
   className,
   children,
@@ -57,7 +64,7 @@ function SelectContent({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={fullscreenPortalContainer()}>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(

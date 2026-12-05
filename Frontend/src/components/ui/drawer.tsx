@@ -16,10 +16,27 @@ function DrawerTrigger({
   return <DialogPrimitive.Trigger data-slot="drawer-trigger" {...props} />
 }
 
+/**
+ * When an element is full screen, everything outside it is hidden by the browser. Render drawers
+ * inside the full-screen element so they stay usable (e.g. Add Customer from full-screen POS).
+ */
+function fullscreenPortalContainer(): HTMLElement | undefined {
+  if (typeof document === "undefined") return undefined
+  const element = document.fullscreenElement
+  return element instanceof HTMLElement ? element : undefined
+}
+
 function DrawerPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="drawer-portal" {...props} />
+  return (
+    <DialogPrimitive.Portal
+      data-slot="drawer-portal"
+      container={container ?? fullscreenPortalContainer()}
+      {...props}
+    />
+  )
 }
 
 function DrawerClose({
