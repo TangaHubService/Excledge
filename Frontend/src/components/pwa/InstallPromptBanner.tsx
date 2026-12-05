@@ -47,6 +47,7 @@ export default function InstallPromptBanner() {
   const [installed, setInstalled] = useState(isStandalone)
   const [dismissed, setDismissed] = useState(isDismissed)
   const [iosOpen, setIosOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   useEffect(() => {
     const displayMode = window.matchMedia('(display-mode: standalone)')
@@ -68,17 +69,24 @@ export default function InstallPromptBanner() {
 
   const ios = isIosSafari()
   const canInstall = Boolean(installPrompt)
-  const show = !installed && !dismissed && (canInstall || ios)
+  // On page load, suggest installing whenever the app isn't already installed. The CTA still works
+  // when the browser hasn't (or can't) fire `beforeinstallprompt` — it falls back to instructions.
+  const show = !installed && !dismissed
 
   const handleInstall = async () => {
     if (installPrompt) {
       const outcome = await promptInstall()
       if (outcome === 'accepted') { setInstalled(true); return }
-      return
+      if (outcome === 'dismissed') return
+      // 'unavailable' (or a race) — fall through to instructions.
     }
-    // iOS Safari has no install API — show Add to Home Screen steps.
-    setIosOpen(true)
+    // iOS Safari has no install API; other browsers without `beforeinstallprompt` get manual steps.
+    if (ios) { setIosOpen(true); return }
+    setHelpOpen(true)
   }
+
+  const ctaLabel = canInstall ? 'Install app' : ios ? 'Add to Home Screen' : 'How to install'
+  const ctaIcon = canInstall ? <Download className="h-3.5 w-3.5" /> : <Share className="h-3.5 w-3.5" />
 
   const banner = show ? (
     <div
@@ -91,11 +99,10 @@ export default function InstallPromptBanner() {
           <img src="/icons/icon-192.png" alt="" className="h-9 w-9 rounded-lg" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">Install Excledge</p>
+          <p className="text-sm font-semibold">Download the Excledge app</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {canInstall
-              ? 'Add it to your home screen for a faster, full-screen app. Sales, payments, inventory and RRA/VSDC still need a connection; offline sales stay queued.'
-              : 'Add it to your Home Screen for a faster, full-screen app. Works offline for the app shell; sales and payments still need a connection.'}
+            Install for a faster, full-screen app on your device. App shell works offline; sales,
+            payments, inventory and RRA/VSDC still need a connection; offline sales stay queued.
           </p>
         </div>
         <button
@@ -120,8 +127,8 @@ export default function InstallPromptBanner() {
           onClick={() => { void handleInstall() }}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          {canInstall ? <Download className="h-3.5 w-3.5" /> : <Share className="h-3.5 w-3.5" />}
-          {canInstall ? 'Install' : 'Add to Home Screen'}
+          {ctaIcon}
+          {ctaLabel}
         </button>
       </div>
     </div>
@@ -167,10 +174,54 @@ export default function InstallPromptBanner() {
     </Dialog>
   )
 
+  const helpDialog = (
+    <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Download className="h-5 w-5 text-primary" />
+            Install Excledge
+          </DialogTitle>
+          <DialogDescription>
+            This browser isn't offering a one-click install. Try your browser's install option from
+            its menu.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2.5 text-sm text-foreground">
+          <li className="flex gap-2.5">
+            <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+            <span>
+              <strong>Chrome / Edge (desktop):</strong> click the install icon in the address bar,
+              or menu → <strong>Install Excledge</strong>.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+            <span>
+              <strong>Chrome / Android:</strong> menu → <strong>Install app</strong> / <strong>Add
+              to Home screen</strong>.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+            <span>
+              <strong>iPhone / iPad (Safari):</strong> Share → <strong>Add to Home Screen</strong>.
+            </span>
+          </li>
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          If this browser doesn't support installing apps, you can keep using Excledge in the
+          browser. Installing doesn't change sales, payment, inventory or RRA/VSDC behavior.
+        </p>
+      </DialogContent>
+    </Dialog>
+  )
+
   const content = (
     <>
       {banner}
       {iosDialog}
+      {helpDialog}
     </>
   )
 
