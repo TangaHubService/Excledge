@@ -12,7 +12,7 @@ import {
 import {
   ShoppingCart, Loader2, UserPlus, Search, X, WifiOff,
   Package, Minus, Plus, Trash2, Star,
-  ChevronRight, FileText, User,
+  ChevronRight, FileText, User, Maximize2, Minimize2,
 } from 'lucide-react'
 import PhoneInputWithCountryCode from '../../../components/PhoneInputWithCountryCode'
 import {
@@ -563,12 +563,70 @@ export default function SalesForm() {
   const [activeCategory, setActiveCategory] = useState('All')
   const [productTypeFilter, setProductTypeFilter] = useState<'ALL' | 'PRODUCT' | 'SERVICE'>('ALL')
   const [favorites, setFavorites] = useState<Set<string>>(new Set())
+  // True when the browser Fullscreen API is driving the full-screen POS.
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  // CSS fallback for devices whose browser cannot full-screen an element (e.g. iOS Safari).
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false)
 
   const LOAD_STEP = 15
   const productsRef = useRef<HTMLDivElement | null>(null)
   const isLoadingMoreRef = useRef(false)
   const customerDropdownRef = useRef<HTMLDivElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const posShellRef = useRef<HTMLDivElement | null>(null)
+
+  // Keep the button in sync when the user leaves full screen with Esc / the browser UI.
+  useEffect(() => {
+    const onChange = () => {
+      const active = !!document.fullscreenElement
+      setIsFullscreen(active)
+      if (active) requestAnimationFrame(() => searchInputRef.current?.focus())
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  // CSS fallback: block background scrolling and let Esc leave full screen.
+  useEffect(() => {
+    if (!isPseudoFullscreen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsPseudoFullscreen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isPseudoFullscreen])
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = posShellRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void
+    }) | null
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+        return
+      }
+      if (isPseudoFullscreen) {
+        setIsPseudoFullscreen(false)
+        return
+      }
+      if (el?.requestFullscreen) {
+        await el.requestFullscreen()
+      } else if (el?.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen()
+      } else {
+        setIsPseudoFullscreen(true)
+      }
+    } catch {
+      // Fullscreen API refused or unsupported — fall back to the in-app overlay.
+      setIsPseudoFullscreen(true)
+    }
+    requestAnimationFrame(() => searchInputRef.current?.focus())
+  }, [isPseudoFullscreen])
 
   // Online / offline listeners
   useEffect(() => {
@@ -1231,7 +1289,15 @@ export default function SalesForm() {
       )}
 
       {/* POS Shell */}
-      <div className="-mx-4 flex h-[calc(100vh-8.5rem)] overflow-hidden border-y border-border/80 bg-background sm:-mx-6 lg:-mx-8">
+      <div
+        ref={posShellRef}
+        className={cn(
+          'flex overflow-hidden bg-background',
+          isFullscreen || isPseudoFullscreen
+            ? 'fixed inset-0 z-40 h-[100dvh] w-screen'
+            : '-mx-4 h-[calc(100vh-8.5rem)] border-y border-border/80 sm:-mx-6 lg:-mx-8',
+        )}
+      >
 
         {/* ── LEFT: product browser ─────────────────────────────────────── */}
         <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
@@ -1279,6 +1345,18 @@ export default function SalesForm() {
             <span className="num hidden whitespace-nowrap text-xs text-muted-foreground lg:inline">
               {inStockProducts.length} items
             </span>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen || isPseudoFullscreen ? 'Exit full screen' : 'Full screen'}
+              aria-label={isFullscreen || isPseudoFullscreen ? 'Exit full screen' : 'Enter full screen'}
+              aria-pressed={isFullscreen || isPseudoFullscreen}
+              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+            >
+              {isFullscreen || isPseudoFullscreen
+                ? <Minimize2 className="h-4 w-4" />
+                : <Maximize2 className="h-4 w-4" />}
+            </button>
           </div>
 
           {/* Category filter tabs */}
