@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // Items moved D → B by the VAT switch may change their tax type only once.
 
 const existing = vi.hoisted(() => ({ product: null as any, soldLines: [] as Array<{ productId: number }> }))
+const saleItemFindMany = vi.fn(async (_args: any) => existing.soldLines)
 const productUpdate = vi.fn(async (args: any) => ({ ...existing.product, ...args.data }))
 
 vi.mock("../src/lib/prisma", () => ({
@@ -12,7 +13,7 @@ vi.mock("../src/lib/prisma", () => ({
       update: (...a: any[]) => (productUpdate as any)(...a),
     },
     organization: { findUnique: vi.fn(async () => ({ vatRegistered: true })) },
-    saleItem: { findMany: vi.fn(async () => existing.soldLines) },
+    saleItem: { findMany: (...a: any[]) => (saleItemFindMany as any)(...a) },
   },
 }))
 vi.mock("../src/services/rra-code.service", () => ({
@@ -37,6 +38,7 @@ const base = { id: 7, organizationId: 1, name: "Soap", itemCd: "RW1NTXU0000001",
 
 beforeEach(() => {
   productUpdate.mockClear()
+  saleItemFindMany.mockClear()
 })
 
 describe("tax type review after VAT registration", () => {
@@ -81,5 +83,25 @@ describe("tax type review after VAT registration", () => {
     const data = productUpdate.mock.calls[0][0].data
     expect(data.taxCode).toBe("C")
     expect(data.taxCodeReviewedAt).toBeUndefined()
+  })
+
+  it("only counts sales made after the item was moved to VAT", async () => {
+    const switchedAt = new Date("2026-11-20T08:00:00Z")
+    existing.product = { ...base, taxCode: "B", taxCodeReviewPending: true, taxCodeReviewedAt: null, taxCodeSwitchedAt: switchedAt }
+    // Sales of the item under tax type D before the switch are filtered out by the query.
+    existing.soldLines = []
+    const res = await run({ taxCode: "A" })
+    expect(res.statusCode).toBe(200)
+    const where = saleItemFindMany.mock.calls[0][0].where
+    expect(where.OR).toEqual([{ productId: 7, sale: { createdAt: { gte: switchedAt } } }])
+  })
+
+  it("ignores tax type D sales for items switched before the time was recorded", async () => {
+    existing.product = { ...base, taxCode: "B", taxCodeReviewPending: true, taxCodeReviewedAt: null, taxCodeSwitchedAt: null }
+    existing.soldLines = []
+    const res = await run({ taxCode: "A" })
+    expect(res.statusCode).toBe(200)
+    const where = saleItemFindMany.mock.calls[0][0].where
+    expect(where.OR).toEqual([{ productId: 7, taxCode: { not: "D" } }])
   })
 })

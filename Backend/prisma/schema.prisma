@@ -587,6 +587,8 @@ model Product {
   // Moved D → B on the VAT switch; the tax type can then be changed once.
   taxCodeReviewPending Boolean               @default(false)
   taxCodeReviewedAt    DateTime?
+  // When the VAT switch moved the item D → B; only sales from then on lock the tax type.
+  taxCodeSwitchedAt    DateTime?
   measurementUnit      MeasurementUnit       @default(PCS)
   itemType             ItemType              @default(PRODUCT)
   ebmSyncStatus        EbmSyncStatus         @default(PENDING)

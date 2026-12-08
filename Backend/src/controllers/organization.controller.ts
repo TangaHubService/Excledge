@@ -393,6 +393,7 @@ export const updateOrganization = async (req: Request, res: Response) => {
               taxCategory: TaxService.getTaxCategory(RraTaxCode.B),
               taxCodeReviewPending: true,
               taxCodeReviewedAt: null,
+              taxCodeSwitchedAt: new Date(),
               ebmSyncStatus: "PENDING",
             },
           });

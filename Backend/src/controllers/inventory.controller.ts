@@ -22,20 +22,30 @@ import { getTaxationTypes, isCachedTaxCode, isCachedCountryCode } from "../servi
 
 /** Non-VAT taxpayers only deal in tax code D items; list endpoints hide the rest. */
 /**
- * Items among these that have a real sale. Training receipts, proformas and cancelled sales don't
- * count, because they never reached RRA as a sale of the item.
+ * Items among these that have a real sale since the VAT switch moved them D → B. Sales made while
+ * the organisation was not VAT-registered (tax type D) don't lock the one correction. Training
+ * receipts, proformas and cancelled sales don't count either, because they never reached RRA as a
+ * sale of the item.
  */
-async function findSoldProductIds(organizationId: number, productIds: number[]): Promise<Set<number>> {
-  if (productIds.length === 0) return new Set()
+async function findSoldSinceVatSwitch(
+  organizationId: number,
+  products: Array<{ id: number; taxCodeSwitchedAt?: Date | null }>,
+): Promise<Set<number>> {
+  if (products.length === 0) return new Set()
   const lines = await prisma.saleItem.findMany({
     where: {
-      productId: { in: productIds },
       sale: {
         organizationId,
         isProforma: false,
         status: { not: 'CANCELLED' },
         OR: [{ rcptLabel: null }, { rcptLabel: { notIn: ['TS', 'TR', 'PS'] } }],
       },
+      // Items switched before the time was recorded: lines sold under tax type D predate the switch.
+      OR: products.map((p) =>
+        p.taxCodeSwitchedAt
+          ? { productId: p.id, sale: { createdAt: { gte: p.taxCodeSwitchedAt } } }
+          : { productId: p.id, taxCode: { not: 'D' as const } },
+      ),
     },
     select: { productId: true },
     distinct: ['productId'],
@@ -255,9 +265,9 @@ export const getProducts = async (req: BranchAuthRequest, res: Response) => {
       },
     })
 
-    const soldPendingIds = await findSoldProductIds(
+    const soldPendingIds = await findSoldSinceVatSwitch(
       organizationId,
-      productsWithStock.filter((p: any) => p.taxCodeReviewPending).map((p: any) => p.id),
+      productsWithStock.filter((p: any) => p.taxCodeReviewPending),
     )
 
     res.json(success({
@@ -291,7 +301,7 @@ export const getProductById = async (req: BranchAuthRequest, res: Response) => {
       return res.status(404).json(apiError("Product not found"))
     }
 
-    const sold = product.taxCodeReviewPending ? await findSoldProductIds(organizationId, [product.id]) : new Set<number>()
+    const sold = product.taxCodeReviewPending ? await findSoldSinceVatSwitch(organizationId, [product]) : new Set<number>()
     res.json(success({ ...product, hasFiscalSales: sold.has(product.id) }))
   } catch (error: any) {
     console.error("[Get Product Error]:", error)
@@ -920,8 +930,8 @@ export const updateProduct = async (req: BranchAuthRequest, res: Response) => {
           ));
         }
         if (existingProduct.taxCodeReviewPending) {
-          // RRA already holds sales of this item under its current tax type.
-          const sold = await findSoldProductIds(organizationId, [existingProduct.id]);
+          // RRA already holds sales of this item under its VAT tax type.
+          const sold = await findSoldSinceVatSwitch(organizationId, [existingProduct]);
           if (sold.size > 0) {
             return res.status(422).json(apiError(
               'This item has already been sold since it was moved to VAT, so its tax category can no longer be changed.'
