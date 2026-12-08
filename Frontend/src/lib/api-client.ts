@@ -559,7 +559,7 @@ class ApiClient {
   }
 
   // Add to api-client.ts
-  async refundSale(saleId: string, data: { reason?: string; rfdRsnCd?: string; recipientName?: string; items?: Array<{ saleItemId: string | number; quantity: number }>; receiptMode?: 'TRAINING' | 'NORMAL' }) {
+  async refundSale(saleId: string, data: { reason?: string; rfdRsnCd?: string; recipientName?: string; prcOrdCd?: string; items?: Array<{ saleItemId: string | number; quantity: number }>; receiptMode?: 'TRAINING' | 'NORMAL' }) {
     const organizationId = this.getOrganizationId();
     return this.request(`/sales/${saleId}/refund/${organizationId}`, {
       method: 'POST',

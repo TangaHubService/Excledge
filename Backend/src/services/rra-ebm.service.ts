@@ -328,6 +328,7 @@ export async function consumeAnyOrgPurchaseCode(
   const targetTin = buyerTin?.trim() || '';
   if (!targetTin) return null;
 
+  const isUsable = (code: string) => !sellerTin || isValidPurchaseCode(code, targetTin, sellerTin);
   let candidates = await client.organizationPurchaseCode.findMany({
     where: { organizationId, buyerTin: targetTin, consumed: false },
     orderBy: { id: 'asc' },
@@ -336,8 +337,10 @@ export async function consumeAnyOrgPurchaseCode(
 
   // Sandbox/dev resilience: outside production there are no buyer devices to issue real purchase
   // codes, so mint buyer-scoped single-use codes on demand (the same stand-ins
-  // scripts/topup-purchase-codes.ts creates manually).
-  if (!candidates.length && sellerTin && (config.ebm.environment ?? 'sandbox') !== 'production') {
+  // scripts/topup-purchase-codes.ts creates manually). Mint when no *valid* code is left: pooled
+  // codes that fail the checksum for this seller (e.g. minted under a previous seller TIN) would
+  // otherwise block minting forever and every refund/sale for this buyer would fail.
+  if (!candidates.some((c) => isUsable(c.code)) && sellerTin && (config.ebm.environment ?? 'sandbox') !== 'production') {
     const existing = await client.organizationPurchaseCode.findMany({
       where: { organizationId },
       select: { code: true },
@@ -358,7 +361,7 @@ export async function consumeAnyOrgPurchaseCode(
   }
 
   for (const next of candidates) {
-    if (sellerTin && !isValidPurchaseCode(next.code, targetTin, sellerTin)) {
+    if (!isUsable(next.code)) {
       continue;
     }
     await client.organizationPurchaseCode.update({

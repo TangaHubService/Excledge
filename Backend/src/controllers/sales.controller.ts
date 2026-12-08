@@ -8,6 +8,8 @@ import { removeStock, addStock } from "../services/inventory-ledger.service"
 import {
   generateInvoiceNumber,
   consumeOrgPurchaseCode,
+  consumeAnyOrgPurchaseCode,
+  isValidRraTin,
   isEbmEnabled,
   allocateLocalReceiptSequence,
   resolveVsdcBuyerIdentity,
@@ -27,7 +29,7 @@ import { renderSalesInvoiceHtml, type RenderInvoicePayload } from "../services/i
 import { kigaliWallParts } from "../services/invoice-format.service"
 import { generateEbmInvoicePdf, getEbmInvoiceFilename, type InvoicePdfFormat, bandTaxAmounts } from "../services/invoice-pdf.service"
 import { generateEbmReceiptPdf80mm } from "../services/invoice-receipt-pdf.service"
-import { commitSale, CommitSaleError } from "../services/sale-commit.service"
+import { commitSale, CommitSaleError, assertUsablePurchaseCode, normalizePurchaseCode } from "../services/sale-commit.service"
 import {
   assertOriginalConfirmed,
   assertOriginalRefundable,
@@ -655,7 +657,8 @@ export const refundSale = async (req: BranchAuthRequest, res: Response) => {
     const orgSettings = await getOrganizationSettings(organizationId);
     const result = await executeWithRetry(async () => {
       return await prisma.$transaction(async (prisma) => {
-        const { reason, items: refundItems, rfdRsnCd: rfdRsnCdRaw, recipientName, receiptMode } = req.body;
+        const { reason, items: refundItems, rfdRsnCd: rfdRsnCdRaw, recipientName, receiptMode, prcOrdCd: prcOrdCdRaw } = req.body;
+        const suppliedRefundCode = normalizePurchaseCode(prcOrdCdRaw);
         const userId = req.user?.userId;
         // Serialize concurrent refunds of the same NS so two requests cannot
         // both pass the remaining-quantity check and issue two NR documents.
@@ -773,6 +776,30 @@ export const refundSale = async (req: BranchAuthRequest, res: Response) => {
         // Ensure sale has items
         if (!sale.saleItems || sale.saleItems.length === 0) {
           throw { status: 400, message: "Sale has no items to refund" };
+        }
+
+        // ── RRA purchase code for the refund ── An NR is a new fiscal document: when the original
+        // sale carried a buyer purchase code (B2B), VSDC requires a NEW, unused code for the refund
+        // too — the original's code is already consumed (883) and a missing one is refused
+        // (881/882). Validate a cashier-entered code now; with none entered, a valid pooled code for
+        // the buyer is allocated below, and with neither the refund is refused before it commits.
+        const ebmOn = isEbmEnabled() && orgSettings.featureFlags.ebmIntegrationEnabled;
+        const originalPrcOrdCd = String((sale as any).prcOrdCd ?? '').trim();
+        const refundBuyerTin = String((sale as any).customer?.TIN ?? '').trim();
+        const refundNeedsCode = ebmOn && !!originalPrcOrdCd;
+        if (suppliedRefundCode && ebmOn) {
+          if (suppliedRefundCode === originalPrcOrdCd.toUpperCase()) {
+            throw {
+              status: 400,
+              message: `Purchase code ${suppliedRefundCode} was already used on the original sale. RRA needs a NEW purchase code from the customer for the refund.`,
+            };
+          }
+          try {
+            await assertUsablePurchaseCode(organizationId, suppliedRefundCode, refundBuyerTin);
+          } catch (e: unknown) {
+            if (e instanceof CommitSaleError) throw { status: e.statusCode, message: e.message, code: 'REFUND_PURCHASE_CODE_INVALID' };
+            throw e;
+          }
         }
 
         // Normalize the original lines once (SaleItem.quantity is
@@ -947,6 +974,31 @@ export const refundSale = async (req: BranchAuthRequest, res: Response) => {
             customer: true
           }
         });
+
+        // Attach the refund's purchase code (entered, else pooled for this buyer).
+        if (ebmOn && (suppliedRefundCode || (refundNeedsCode && isValidRraTin(refundBuyerTin)))) {
+          let refundCode: string | null = suppliedRefundCode;
+          if (refundCode) {
+            // Retire the same code if it was also pooled, so it is never handed out twice.
+            await prisma.organizationPurchaseCode.updateMany({
+              where: { organizationId, code: refundCode, consumed: false },
+              data: { consumed: true, consumedSaleId: refundSale.id, consumedAt: new Date() },
+            });
+          } else {
+            refundCode = await consumeAnyOrgPurchaseCode(organizationId, refundSale.id, prisma, refundBuyerTin);
+          }
+          if (refundCode) {
+            await prisma.sale.update({ where: { id: refundSale.id }, data: { prcOrdCd: refundCode } as any });
+            (refundSale as any).prcOrdCd = refundCode;
+          }
+        }
+        if (refundNeedsCode && !(refundSale as any).prcOrdCd) {
+          throw {
+            status: 400,
+            code: 'REFUND_PURCHASE_CODE_REQUIRED',
+            message: `This sale was made with RRA purchase code ${originalPrcOrdCd}. RRA requires a NEW purchase code for the refund — ask the customer (TIN ${refundBuyerTin || 'unknown'}) for a new purchase code and enter it.`,
+          };
+        }
 
         // Update product quantities (restore inventory) and record movements in ledger (Stock IN)
         // Only restore stock for PRODUCT items; SERVICE items have no inventory.
@@ -1270,7 +1322,11 @@ export const getRefundable = async (req: BranchAuthRequest, res: Response) => {
         createdAt: (sale as any).createdAt,
         totalAmount: Number((sale as any).totalAmount),
         customer: (sale as any).customer,
+        prcOrdCd: (sale as any).prcOrdCd ?? null,
       },
+      // The original was a B2B sale with a buyer purchase code: the refund needs a NEW one.
+      purchaseCodeRequired: isEbmEnabled() && orgSettings.featureFlags.ebmIntegrationEnabled
+        && !!String((sale as any).prcOrdCd ?? '').trim(),
       lines,
       priorRefunds,
       inProgress,

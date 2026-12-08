@@ -96,7 +96,7 @@ export function normalizePurchaseCode(raw: unknown): string | null {
  * Fail fast on a purchase code RRA would refuse (881/882/883) instead of committing a sale that can
  * never be fiscalized.
  */
-async function assertUsablePurchaseCode(organizationId: number, code: string, buyerTin: string): Promise<void> {
+export async function assertUsablePurchaseCode(organizationId: number, code: string, buyerTin: string): Promise<void> {
   if (!/^[A-Z0-9]{6}$/.test(code)) {
     throw new CommitSaleError(400, "The purchase code must be exactly 6 letters or digits.")
   }

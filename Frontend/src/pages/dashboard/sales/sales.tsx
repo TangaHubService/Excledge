@@ -190,6 +190,8 @@ export default function SalesPage() {
   const [refundDetailLoading, setRefundDetailLoading] = useState(false);
   const [refundLineQty, setRefundLineQty] = useState<Record<string, string>>({});
   const [refundRecipient, setRefundRecipient] = useState('');
+  // NEW RRA purchase code for the refund (a B2B sale made with a purchase code needs a fresh one).
+  const [refundPrcOrdCd, setRefundPrcOrdCd] = useState('');
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [saleToCancel, setSaleToCancel] = useState<Sale | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -291,6 +293,7 @@ export default function SalesPage() {
     setRefundReason('');
     setRefundRsnCd('');
     setRefundRecipient(sale.customer?.name ?? '');
+    setRefundPrcOrdCd('');
     setRefundLineQty({});
     setRefundDetail(null);
     setIsRefundModalOpen(true);
@@ -337,6 +340,15 @@ export default function SalesPage() {
     const selectedItems = (refundDetail?.lines ?? [])
       .map((l: any) => ({ saleItemId: l.saleItemId, quantity: Number(refundLineQty[String(l.saleItemId)] ?? 0) }))
       .filter((r: { quantity: number }) => Number.isFinite(r.quantity) && r.quantity > 0);
+    const refundCode = refundPrcOrdCd.replace(/\s+/g, '').toUpperCase();
+    if (refundCode && !/^[A-Z0-9]{6}$/.test(refundCode)) {
+      toast.error('The purchase code must be exactly 6 letters or digits.');
+      return;
+    }
+    if (refundCode && refundCode === String(refundDetail?.original?.prcOrdCd ?? '').trim().toUpperCase()) {
+      toast.error('That purchase code was already used on the original sale. Enter the NEW code the customer issued for this refund.');
+      return;
+    }
     if (refundDetail && selectedItems.length === 0) {
       toast.error(t('sales.refundNoItems') || 'Select at least one item quantity to refund');
       return;
@@ -350,6 +362,7 @@ export default function SalesPage() {
         // full refund of every remaining line (and still validates).
         items: refundDetail ? selectedItems : undefined,
         recipientName: refundRecipient.trim() || undefined,
+        prcOrdCd: refundCode || undefined,
         // The mode this drawer was opened in; the backend refuses if it changed since.
         receiptMode: typeof refundDetail?.trainingMode === 'boolean'
           ? (refundDetail.trainingMode ? 'TRAINING' : 'NORMAL')
@@ -1270,6 +1283,27 @@ export default function SalesPage() {
                 className="focus:ring-amber-500 border-amber-200"
               />
             </div>
+            {(refundDetail?.purchaseCodeRequired || refundDetail?.original?.customer?.TIN) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="refundPrcOrdCd">
+                  New RRA purchase code{refundDetail?.purchaseCodeRequired ? ' (required by RRA)' : ' (optional)'}
+                </Label>
+                <Input
+                  id="refundPrcOrdCd"
+                  placeholder="6-character code from the customer"
+                  maxLength={6}
+                  value={refundPrcOrdCd}
+                  onChange={e => setRefundPrcOrdCd(e.target.value.toUpperCase())}
+                  className="focus:ring-amber-500 border-amber-200 font-mono tracking-widest"
+                />
+                {refundDetail?.purchaseCodeRequired && (
+                  <p className="text-xs text-amber-700">
+                    The original sale used purchase code {refundDetail?.original?.prcOrdCd}. A refund is a new fiscal document, so RRA needs a NEW purchase code from the customer
+                    {refundDetail?.original?.customer?.TIN ? ` (TIN ${refundDetail.original.customer.TIN})` : ''}. Leave blank only if a code for this buyer is already in your purchase-code pool.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="refundRecipient">{t('sales.refundRecipient') || 'Refund recipient'}</Label>
               <Input

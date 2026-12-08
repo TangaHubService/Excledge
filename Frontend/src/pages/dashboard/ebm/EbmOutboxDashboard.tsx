@@ -30,6 +30,7 @@ import { OUTBOX_STATUS_CONFIG, type EbmOutboxEntry, type EbmOutboxStatus } from 
 import { apiClient } from '../../../lib/api-client';
 import type { Branch } from '../../../context/BranchContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/ui/dialog';
 import { toast } from 'react-toastify';
 import { toastError } from "../../../lib/friendly-error";
 
@@ -377,6 +378,10 @@ export function EbmOutboxDashboard() {
   const [checkingId, setCheckingId] = useState<number | null>(null);
   const [retryingId, setRetryingId] = useState<number | null>(null);
   const [reversalEntry, setReversalEntry] = useState<EbmOutboxEntry | null>(null);
+  // Attach a (new) RRA purchase code to a stuck SALE/REFUND, then resend it.
+  const [codeEntry, setCodeEntry] = useState<EbmOutboxEntry | null>(null);
+  const [codeValue, setCodeValue] = useState('');
+  const [codeSaving, setCodeSaving] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -442,6 +447,35 @@ export function EbmOutboxDashboard() {
       toastError(e, "Could not send this again to RRA");
     } finally {
       setRetryingId(null);
+    }
+  };
+
+  const needsPurchaseCode = (entry: EbmOutboxEntry) =>
+    (entry.status === 'FAILED' || entry.status === 'DEAD_LETTER')
+    && (entry.operation === 'SALE' || entry.operation === 'REFUND')
+    && /purchase (order )?code|prcOrdCd|VSDC error 88[123]/i.test(entry.lastError ?? '');
+
+  const handleRetryWithCode = async () => {
+    if (!codeEntry) return;
+    const code = codeValue.replace(/\s+/g, '').toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      toast.error('The purchase code must be exactly 6 letters or digits.');
+      return;
+    }
+    setCodeSaving(true);
+    try {
+      const orgId = apiClient.getOrganizationId();
+      await apiClient.request(`/organizations/${orgId}/ebm-outbox/${codeEntry.id}/retry`, {
+        method: 'POST',
+        body: JSON.stringify({ prcOrdCd: code }),
+      });
+      toast.success(`Purchase code ${code} attached and sent again to RRA.`);
+      setCodeEntry(null);
+      await fetchOutbox();
+    } catch (e: any) {
+      toastError(e, 'Could not attach the purchase code');
+    } finally {
+      setCodeSaving(false);
     }
   };
 
@@ -601,6 +635,16 @@ export function EbmOutboxDashboard() {
                               Retry
                             </Button>
                           )}
+                          {needsPurchaseCode(entry) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => { setCodeEntry(entry); setCodeValue(''); }}
+                              disabled={retryingId === entry.id || checkingId === entry.id}
+                            >
+                              Add purchase code
+                            </Button>
+                          )}
                           {entry.status === 'DEAD_LETTER' && (
                             <Button
                               variant="destructive"
@@ -662,6 +706,39 @@ export function EbmOutboxDashboard() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={codeEntry !== null} onOpenChange={(open) => { if (!open) setCodeEntry(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add RRA purchase code</DialogTitle>
+            <DialogDescription>
+              {codeEntry?.operation === 'REFUND'
+                ? 'This refund is for a sale made with a purchase code. RRA needs a NEW purchase code from the customer for the refund — the original sale\'s code cannot be reused.'
+                : 'Enter the purchase code the customer issued for this sale.'}
+              {' '}The code is checked, attached to {codeEntry?.sale?.invoiceNumber ?? `sale #${codeEntry?.saleId ?? ''}`}, and the document is sent again to RRA.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="outboxPrcOrdCd">Purchase code</Label>
+            <Input
+              id="outboxPrcOrdCd"
+              placeholder="6-character code"
+              maxLength={6}
+              value={codeValue}
+              onChange={(e) => setCodeValue(e.target.value.toUpperCase())}
+              className="font-mono tracking-widest"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCodeEntry(null)} disabled={codeSaving}>Cancel</Button>
+            <Button onClick={handleRetryWithCode} disabled={codeSaving || !codeValue.trim()}>
+              {codeSaving && <Loader2 className="size-3.5 animate-spin" />}
+              Attach and resend
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={reversalEntry !== null}

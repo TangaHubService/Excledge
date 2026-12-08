@@ -123,7 +123,8 @@ export async function retryEbmOutbox(req: BranchAuthRequest, res: Response) {
       return res.status(400).json(apiError('Invalid organization or outbox id'));
     }
 
-    const result = await retryEbmOutboxEntry(organizationId, id);
+    const prcOrdCd = typeof req.body?.prcOrdCd === 'string' ? req.body.prcOrdCd : null;
+    const result = await retryEbmOutboxEntry(organizationId, id, { prcOrdCd });
     if (!result.success) {
       return res.status(400).json(apiError(result.error ?? 'Retry failed'));
     }

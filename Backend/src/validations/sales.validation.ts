@@ -127,6 +127,9 @@ export const refundSaleSchema = z.object({
     // Person receiving the refund. Defaults to the original customer name.
     recipientName: z.string().max(200).optional(),
     receiptMode: z.enum(['TRAINING', 'NORMAL']).optional(),
+    // NEW RRA purchase order code the buyer issued for this refund (6 characters, single-use).
+    // Required by VSDC when the original sale carried a purchase code; blank = use the pool.
+    prcOrdCd: z.string().trim().max(32).optional().nullable(),
   }),
   params: z.object({
     id: z.coerce.number().positive('Sale ID required'),

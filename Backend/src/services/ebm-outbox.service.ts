@@ -959,6 +959,7 @@ async function handleBuildError(
   e: unknown,
 ): Promise<void> {
   const message = e instanceof Error ? e.message : 'Invalid sale payload';
+  logger.warn(`[EBM-OUTBOX] row ${row.id}: payload not built — ${message}`);
   if (e instanceof PurchaseCodeMissingError) {
     const nextRetry = scheduleNextRetry(row.retryCount);
     const isDead = row.retryCount + 1 >= (config.ebm.maxQueueRetries ?? 10);
@@ -991,7 +992,7 @@ function deadLetterAttemptAt(): Date {
 export async function retryEbmOutboxEntry(
   organizationId: number,
   outboxId: number,
-  opts?: { processNow?: boolean },
+  opts?: { processNow?: boolean; prcOrdCd?: string | null },
 ): Promise<{ success: boolean; error?: string; entry?: { id: number; status: string; saleId: number } }> {
   const entry = await prisma.ebmOutbox.findFirst({
     where: { id: outboxId, organizationId },
@@ -1008,6 +1009,40 @@ export async function retryEbmOutboxEntry(
   }
   if (entry.status !== 'FAILED' && entry.status !== 'DEAD_LETTER' && entry.status !== 'PENDING') {
     return { success: false, error: `Cannot retry status ${entry.status}` };
+  }
+
+  // Operator-entered purchase code (e.g. a refund of a B2B sale whose buyer issued a new code):
+  // validate it like checkout does, then attach it to the document before re-queuing.
+  const { normalizePurchaseCode, assertUsablePurchaseCode, CommitSaleError } = await import('./sale-commit.service');
+  const code = normalizePurchaseCode(opts?.prcOrdCd);
+  if (code) {
+    if (entry.operation === 'VOID') {
+      return { success: false, error: 'A purchase code cannot be attached to a cancellation' };
+    }
+    const doc = await prisma.sale.findFirst({
+      where: { id: entry.saleId, organizationId },
+      select: { prcOrdCd: true, originalSaleId: true, customer: { select: { TIN: true } } },
+    });
+    if (!doc) return { success: false, error: 'Sale not found' };
+    if (doc.originalSaleId) {
+      const orig = await prisma.sale.findFirst({ where: { id: doc.originalSaleId }, select: { prcOrdCd: true } });
+      if (orig?.prcOrdCd?.trim().toUpperCase() === code) {
+        return { success: false, error: `Purchase code ${code} was already used on the original sale. Enter the NEW code the customer issued for the refund.` };
+      }
+    }
+    if (doc.prcOrdCd?.trim().toUpperCase() !== code) {
+      try {
+        await assertUsablePurchaseCode(organizationId, code, doc.customer?.TIN?.trim() ?? '');
+      } catch (e: unknown) {
+        if (e instanceof CommitSaleError) return { success: false, error: e.message };
+        throw e;
+      }
+    }
+    await prisma.sale.update({ where: { id: entry.saleId }, data: { prcOrdCd: code } });
+    await prisma.organizationPurchaseCode.updateMany({
+      where: { organizationId, code, consumed: false },
+      data: { consumed: true, consumedSaleId: entry.saleId, consumedAt: new Date() },
+    });
   }
 
   const updated = await prisma.ebmOutbox.update({
